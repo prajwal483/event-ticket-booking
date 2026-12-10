@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
-import { SearchBar, toQueryString } from './SearchBar'
+import { toQueryString } from '../api/searchQuery'
+import { SearchBar } from './SearchBar'
 
 describe('toQueryString', () => {
   it('keeps only the filters that were filled in', () => {
