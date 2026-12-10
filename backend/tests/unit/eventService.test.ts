@@ -138,3 +138,67 @@ describe('EventService.addSeats', () => {
     await expect(service.addSeats('missing', 5)).rejects.toThrow(new NotFoundError('Event not found'));
   });
 });
+
+describe('EventService.search', () => {
+  async function seed(service: EventService) {
+    await service.create(input({ code: 'ROCK', name: 'Rock Night', category: 'CONCERT', price: 20, startsAt: new Date('2026-12-15T10:00:00Z') }));
+    await service.create(input({ code: 'JAZZ', name: 'Jazz Evening', category: 'CONCERT', price: 50, startsAt: new Date('2026-12-16T10:00:00Z') }));
+    await service.create(input({ code: 'IPL', name: 'Rock Cricket Cup', category: 'SPORTS', venue: 'Wankhede', price: 80, startsAt: new Date('2026-12-17T10:00:00Z') }));
+    await service.create(input({ code: 'PAST', name: 'Rock Classic', category: 'CONCERT', price: 20, startsAt: new Date('2026-12-01T10:00:00Z') }));
+  }
+
+  it('returns only upcoming events when no criteria are given', async () => {
+    const { service } = setup();
+    await seed(service);
+
+    const found = await service.search({});
+
+    expect(found.map((e) => e.code)).toEqual(['ROCK', 'JAZZ', 'IPL']);
+  });
+
+  it('combines name and category with AND', async () => {
+    const { service } = setup();
+    await seed(service);
+
+    const found = await service.search({ name: 'rock', category: 'CONCERT' });
+
+    expect(found.map((e) => e.code)).toEqual(['ROCK']);
+  });
+
+  it('filters by venue', async () => {
+    const { service } = setup();
+    await seed(service);
+
+    expect((await service.search({ venue: 'wankhede' })).map((e) => e.code)).toEqual(['IPL']);
+  });
+
+  it('treats the date range as whole days in India time', async () => {
+    const { service } = setup();
+    // 23:59 IST on 20 Dec is 18:29 UTC; 00:01 IST on 21 Dec is 18:31 UTC.
+    await service.create(input({ code: 'LATE', startsAt: new Date('2026-12-20T18:29:00Z') }));
+    await service.create(input({ code: 'NEXT', startsAt: new Date('2026-12-20T18:31:00Z') }));
+    await service.create(input({ code: 'EARLY', startsAt: new Date('2026-12-19T18:30:00Z') }));
+
+    const found = await service.search({ from: '2026-12-20', to: '2026-12-20' });
+
+    expect(found.map((e) => e.code)).toEqual(['EARLY', 'LATE']);
+  });
+
+  it('includes past events when a start date is given explicitly', async () => {
+    const { service } = setup();
+    await seed(service);
+
+    const found = await service.search({ name: 'rock', from: '2026-11-01' });
+
+    expect(found.map((e) => e.code)).toEqual(['PAST', 'ROCK', 'IPL']);
+  });
+
+  it('filters by an inclusive price range', async () => {
+    const { service } = setup();
+    await seed(service);
+
+    const found = await service.search({ minPrice: 20, maxPrice: 50 });
+
+    expect(found.map((e) => e.code)).toEqual(['ROCK', 'JAZZ']);
+  });
+});
