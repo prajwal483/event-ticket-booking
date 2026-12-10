@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '../../src/domain/errors';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../src/domain/errors';
 import { NewEvent } from '../../src/repositories/types';
 import { BookingService } from '../../src/services/bookingService';
 import { FixedClock, InMemoryBookingRepository, InMemoryEventRepository } from '../support/fakes';
@@ -97,5 +97,68 @@ describe('BookingService.book', () => {
     await events.update(event.id, { priceCents: 5000 });
 
     expect((await bookings.findById(booking.id))?.totalPriceCents).toBe(3998);
+  });
+});
+
+describe('BookingService.cancel', () => {
+  async function booked(seatsAvailable = 5, tickets = 2) {
+    const ctx = setup();
+    const event = await ctx.events.create(eventData({ seatsAvailable }));
+    const booking = await ctx.service.book('u1', event.id, tickets);
+    return { ...ctx, event, booking };
+  }
+
+  it('marks the booking cancelled now and returns its seats', async () => {
+    const { service, events, event, booking, clock } = await booked(5, 2);
+    clock.current = new Date('2026-12-11T09:00:00Z');
+
+    const cancelled = await service.cancel('u1', booking.id);
+
+    expect(cancelled).toMatchObject({ status: 'CANCELLED', cancelledAt: new Date('2026-12-11T09:00:00Z') });
+    expect((await events.findById(event.id))?.seatsAvailable).toBe(5);
+  });
+
+  it('rejects an unknown booking', async () => {
+    const { service } = setup();
+    await expect(service.cancel('u1', 'missing')).rejects.toThrow(new NotFoundError('Booking not found'));
+  });
+
+  it("forbids cancelling someone else's booking", async () => {
+    const { service, booking } = await booked();
+
+    await expect(service.cancel('u2', booking.id)).rejects.toThrow(
+      new ForbiddenError('You can only cancel your own bookings'),
+    );
+  });
+
+  it('refuses to cancel twice and returns the seats only once', async () => {
+    const { service, events, event, booking } = await booked(5, 2);
+    await service.cancel('u1', booking.id);
+
+    await expect(service.cancel('u1', booking.id)).rejects.toThrow(new ConflictError('Booking is already cancelled'));
+    expect((await events.findById(event.id))?.seatsAvailable).toBe(5);
+  });
+
+  it('refuses once the event has started', async () => {
+    const { service, booking, clock } = await booked();
+    clock.current = new Date('2026-12-20T14:30:00Z');
+
+    await expect(service.cancel('u1', booking.id)).rejects.toThrow(new ValidationError('Event has already started'));
+  });
+});
+
+describe('BookingService.listMine', () => {
+  it("returns only the caller's bookings, newest first, with their events", async () => {
+    const { service, events, clock } = setup();
+    const event = await events.create(eventData({ seatsAvailable: 10 }));
+    const first = await service.book('u1', event.id, 1);
+    clock.current = new Date('2026-12-10T13:00:00Z');
+    const second = await service.book('u1', event.id, 2);
+    await service.book('u2', event.id, 1);
+
+    const mine = await service.listMine('u1');
+
+    expect(mine.map((b) => b.id)).toEqual([second.id, first.id]);
+    expect(mine[0].event.code).toBe('ROCK24');
   });
 });
