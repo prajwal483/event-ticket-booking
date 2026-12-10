@@ -1,5 +1,6 @@
 import { Clock } from '../domain/clock';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../domain/errors';
+import { MAX_BOOKING_TOTAL_CENTS } from '../domain/limits';
 import { EventRecord } from '../domain/types';
 import { BookingRepository, BookingWithEvent, EventRepository } from '../repositories/types';
 
@@ -22,12 +23,16 @@ export class BookingService {
     const now = this.clock.now();
     this.ensureNotStarted(event, now);
     if (tickets > event.seatsAvailable) throw notEnoughSeats(event.seatsAvailable);
+    const totalPriceCents = event.priceCents * tickets;
+    if (totalPriceCents > MAX_BOOKING_TOTAL_CENTS) {
+      throw new ValidationError('A single booking cannot cost more than ₹2 crore');
+    }
 
     const booking = await this.bookings.createWithSeatDecrement({
       userId,
       eventId,
       tickets,
-      totalPriceCents: event.priceCents * tickets,
+      totalPriceCents,
       bookedAt: now,
     });
     // Someone else may have taken the seats between our read and the atomic update.

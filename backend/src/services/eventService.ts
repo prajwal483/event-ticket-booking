@@ -1,6 +1,7 @@
 import { Clock } from '../domain/clock';
-import { ConflictError, NotFoundError } from '../domain/errors';
+import { ConflictError, NotFoundError, ValidationError } from '../domain/errors';
 import { istDayEnd, istDayStart } from '../domain/istDateRange';
+import { MAX_SEATS } from '../domain/limits';
 import { toCents } from '../domain/money';
 import { Category, EventRecord } from '../domain/types';
 import { BookingRepository, EventChanges, EventRepository, EventSearchCriteria } from '../repositories/types';
@@ -85,7 +86,10 @@ export class EventService {
   }
 
   async addSeats(id: string, seats: number): Promise<EventRecord> {
-    await this.getExisting(id);
+    const event = await this.getExisting(id);
+    if (event.seatsAvailable + seats > MAX_SEATS) {
+      throw new ValidationError(`An event can have at most ${MAX_SEATS} seats`);
+    }
     return this.events.addSeats(id, seats);
   }
 
