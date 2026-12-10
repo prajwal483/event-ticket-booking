@@ -100,6 +100,22 @@ describe('EventService.update', () => {
     const { service } = setup();
     await expect(service.update('missing', { name: 'x' })).rejects.toThrow(new NotFoundError('Event not found'));
   });
+
+  it('refuses to move an event into the past', async () => {
+    const { service } = setup();
+    const event = await service.create(input());
+
+    await expect(service.update(event.id, { startsAt: new Date('2026-12-01T10:00:00Z') })).rejects.toThrow(
+      new ValidationError('Event date must be in the future'),
+    );
+  });
+
+  it('still lets an admin fix the name of an event that has already started', async () => {
+    const { service, events } = setup();
+    const started = await storeDirectly(events, { startsAt: new Date('2026-12-01T10:00:00Z') });
+
+    expect(await service.update(started.id, { name: 'Rock Night (Pune)' })).toMatchObject({ name: 'Rock Night (Pune)' });
+  });
 });
 
 describe('EventService.delete', () => {
