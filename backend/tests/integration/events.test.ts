@@ -186,3 +186,46 @@ describe('POST /api/events/:id/add-seats', () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe('GET /api/events/search', () => {
+  it('filters by name and category together', async () => {
+    await createEvent({ code: 'A', name: 'Rock Night', category: 'CONCERT' });
+    await createEvent({ code: 'B', name: 'Rock Cricket Cup', category: 'SPORTS' });
+    await createEvent({ code: 'C', name: 'Jazz Evening', category: 'CONCERT' });
+
+    const res = await request(app).get('/api/events/search?name=rock&category=CONCERT').set(auth(user));
+
+    expect(res.status).toBe(200);
+    expect(res.body.map((e: { code: string }) => e.code)).toEqual(['A']);
+  });
+
+  it('filters by date and price range', async () => {
+    await createEvent({ code: 'IN', startsAt: '2030-01-10T10:00:00.000Z', price: 30 });
+    await createEvent({ code: 'TOO-LATE', startsAt: '2030-01-12T10:00:00.000Z', price: 30 });
+    await createEvent({ code: 'TOO-DEAR', startsAt: '2030-01-10T10:00:00.000Z', price: 300 });
+
+    const res = await request(app)
+      .get('/api/events/search?from=2030-01-10&to=2030-01-11&minPrice=10&maxPrice=50')
+      .set(auth(user));
+
+    expect(res.status).toBe(200);
+    expect(res.body.map((e: { code: string }) => e.code)).toEqual(['IN']);
+  });
+
+  it.each([
+    ['a full date-time instead of a date', 'from=2030-01-10T10:00'],
+    ['a negative price', 'minPrice=-5'],
+    ['a minimum above the maximum', 'minPrice=50&maxPrice=10'],
+    ['a start date after the end date', 'from=2030-02-01&to=2030-01-01'],
+    ['an unknown category', 'category=OPERA'],
+    ['a non-numeric price', 'maxPrice=cheap'],
+  ])('rejects %s with 400', async (_label, query) => {
+    const res = await request(app).get(`/api/events/search?${query}`).set(auth(user));
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('requires a token', async () => {
+    expect((await request(app).get('/api/events/search?name=rock')).status).toBe(401);
+  });
+});
