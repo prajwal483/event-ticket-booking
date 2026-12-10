@@ -1,5 +1,5 @@
 import { Clock } from '../domain/clock';
-import { ConflictError, NotFoundError, ValidationError } from '../domain/errors';
+import { ConflictError, eventCodeTaken, eventNotFound, ValidationError } from '../domain/errors';
 import { istDayEnd, istDayStart } from '../domain/istDateRange';
 import { MAX_SEATS } from '../domain/limits';
 import { toCents } from '../domain/money';
@@ -93,7 +93,7 @@ export class EventService {
 
   private async getExisting(id: string): Promise<EventRecord> {
     const event = await this.events.findById(id);
-    if (!event) throw new NotFoundError('Event not found');
+    if (!event) throw eventNotFound();
     return event;
   }
 
@@ -101,7 +101,7 @@ export class EventService {
   private async ensureCodeIsFree(code: string, exceptEventId?: string): Promise<void> {
     const holder = await this.events.findByCode(code);
     if (holder && holder.id !== exceptEventId) {
-      throw new ConflictError(`Event code '${code}' already exists`);
+      throw eventCodeTaken(code);
     }
   }
 }

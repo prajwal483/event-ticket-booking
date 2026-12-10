@@ -1,5 +1,5 @@
 import { Clock } from '../domain/clock';
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../domain/errors';
+import { ConflictError, eventNotFound, ForbiddenError, NotFoundError, ValidationError } from '../domain/errors';
 import { MAX_BOOKING_TOTAL_CENTS } from '../domain/limits';
 import { EventRecord } from '../domain/types';
 import { BookingRepository, BookingWithEvent, EventRepository } from '../repositories/types';
@@ -66,7 +66,7 @@ export class BookingService {
 
   private async getExistingEvent(eventId: string): Promise<EventRecord> {
     const event = await this.events.findById(eventId);
-    if (!event) throw new NotFoundError('Event not found');
+    if (!event) throw eventNotFound();
     return event;
   }
 

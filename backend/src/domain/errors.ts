@@ -42,3 +42,8 @@ export class ConflictError extends AppError {
     super(message, 409, 'CONFLICT');
   }
 }
+
+// Errors raised in more than one place (service checks and database constraints) share one message.
+export const emailTaken = () => new ConflictError('An account with this email already exists');
+export const eventCodeTaken = (code: string) => new ConflictError(`Event code '${code}' already exists`);
+export const eventNotFound = () => new NotFoundError('Event not found');

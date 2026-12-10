@@ -1,7 +1,9 @@
 import { PrismaClient } from '@prisma/client';
+import { emailTaken } from '../../domain/errors';
 import { UserRecord } from '../../domain/types';
 import { NewUser, UserRepository } from '../types';
 import { toUserRecord } from './mappers';
+import { translatePrismaErrors } from './prismaErrors';
 
 export class PrismaUserRepository implements UserRepository {
   constructor(private readonly prisma: PrismaClient) {}
@@ -17,6 +19,7 @@ export class PrismaUserRepository implements UserRepository {
   }
 
   async create(data: NewUser): Promise<UserRecord> {
-    return toUserRecord(await this.prisma.user.create({ data }));
+    const row = await translatePrismaErrors(() => this.prisma.user.create({ data }), { onDuplicate: emailTaken });
+    return toUserRecord(row);
   }
 }

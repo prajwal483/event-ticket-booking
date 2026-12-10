@@ -1,13 +1,18 @@
 import { Prisma, PrismaClient } from '@prisma/client';
+import { eventCodeTaken, eventNotFound } from '../../domain/errors';
 import { EventRecord } from '../../domain/types';
 import { EventChanges, EventRepository, EventSearchCriteria, NewEvent } from '../types';
 import { toEventRecord } from './mappers';
+import { translatePrismaErrors } from './prismaErrors';
 
 export class PrismaEventRepository implements EventRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
   async create(data: NewEvent): Promise<EventRecord> {
-    return toEventRecord(await this.prisma.event.create({ data }));
+    const row = await translatePrismaErrors(() => this.prisma.event.create({ data }), {
+      onDuplicate: () => eventCodeTaken(data.code),
+    });
+    return toEventRecord(row);
   }
 
   async findById(id: string): Promise<EventRecord | null> {
@@ -21,7 +26,11 @@ export class PrismaEventRepository implements EventRepository {
   }
 
   async update(id: string, changes: EventChanges): Promise<EventRecord> {
-    return toEventRecord(await this.prisma.event.update({ where: { id }, data: changes }));
+    const row = await translatePrismaErrors(() => this.prisma.event.update({ where: { id }, data: changes }), {
+      onDuplicate: () => eventCodeTaken(changes.code ?? ''),
+      onMissing: eventNotFound,
+    });
+    return toEventRecord(row);
   }
 
   async deleteUnlessBooked(id: string): Promise<boolean> {
@@ -42,10 +51,10 @@ export class PrismaEventRepository implements EventRepository {
   }
 
   async addSeats(id: string, seats: number): Promise<EventRecord> {
-    const row = await this.prisma.event.update({
-      where: { id },
-      data: { seatsAvailable: { increment: seats } },
-    });
+    const row = await translatePrismaErrors(
+      () => this.prisma.event.update({ where: { id }, data: { seatsAvailable: { increment: seats } } }),
+      { onMissing: eventNotFound },
+    );
     return toEventRecord(row);
   }
 }

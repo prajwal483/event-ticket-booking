@@ -1,6 +1,6 @@
 import { PasswordHasher } from '../auth/passwordHasher';
 import { TokenService } from '../auth/tokenService';
-import { ConflictError, UnauthorizedError } from '../domain/errors';
+import { emailTaken, UnauthorizedError } from '../domain/errors';
 import { UserRecord } from '../domain/types';
 import { UserRepository } from '../repositories/types';
 
@@ -31,7 +31,7 @@ export class AuthService {
   async register(input: RegisterInput): Promise<AuthResult> {
     const email = normaliseEmail(input.email);
     if (await this.users.findByEmail(email)) {
-      throw new ConflictError('An account with this email already exists');
+      throw emailTaken();
     }
     const user = await this.users.create({
       name: input.name.trim(),
