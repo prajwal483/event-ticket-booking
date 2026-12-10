@@ -1,8 +1,9 @@
 import { Clock } from '../domain/clock';
 import { ConflictError, NotFoundError } from '../domain/errors';
+import { istDayEnd, istDayStart } from '../domain/istDateRange';
 import { toCents } from '../domain/money';
 import { Category, EventRecord } from '../domain/types';
-import { BookingRepository, EventChanges, EventRepository } from '../repositories/types';
+import { BookingRepository, EventChanges, EventRepository, EventSearchCriteria } from '../repositories/types';
 
 /** Event details as an admin enters them (price in currency units, e.g. 19.99). */
 export interface EventInput {
@@ -13,6 +14,17 @@ export interface EventInput {
   startsAt: Date;
   price: number;
   seatsAvailable: number;
+}
+
+/** Search filters as the API receives them. Dates are YYYY-MM-DD days in India time. */
+export interface EventSearchQuery {
+  name?: string;
+  venue?: string;
+  category?: Category;
+  from?: string;
+  to?: string;
+  minPrice?: number;
+  maxPrice?: number;
 }
 
 /** Seats are not editable here; they change only through add-seats, bookings and cancellations. */
@@ -50,9 +62,25 @@ export class EventService {
     await this.events.delete(id);
   }
 
-  async listUpcoming(): Promise<EventRecord[]> {
+  listUpcoming(): Promise<EventRecord[]> {
+    return this.search({});
+  }
+
+  /** Without an explicit `from` date, only events that have not started yet are returned. */
+  async search(query: EventSearchQuery): Promise<EventRecord[]> {
+    const criteria: EventSearchCriteria = {
+      name: query.name,
+      venue: query.venue,
+      category: query.category,
+      from: query.from ? istDayStart(query.from) : undefined,
+      to: query.to ? istDayEnd(query.to) : undefined,
+      minPriceCents: query.minPrice === undefined ? undefined : toCents(query.minPrice),
+      maxPriceCents: query.maxPrice === undefined ? undefined : toCents(query.maxPrice),
+    };
+    if (query.from) return this.events.search(criteria);
+
     const now = this.clock.now();
-    const events = await this.events.search({ from: now });
+    const events = await this.events.search({ ...criteria, from: now });
     return events.filter((event) => event.startsAt > now);
   }
 
