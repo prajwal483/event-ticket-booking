@@ -88,6 +88,13 @@ describe('POST /api/events', () => {
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
   });
 
+  it('rejects an event dated in the past with a clear 400', async () => {
+    const res = await request(app).post('/api/events').set(auth(admin)).send({ ...rockNight, startsAt: '2020-01-01T00:00:00.000Z' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.message).toBe('Event date must be in the future');
+  });
+
   it('rejects a missing field with 400', async () => {
     const { name: _omitted, ...withoutName } = rockNight;
     const res = await request(app).post('/api/events').set(auth(admin)).send(withoutName);

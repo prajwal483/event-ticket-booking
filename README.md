@@ -143,6 +143,7 @@ Each rule below is pinned by a unit test in `backend/tests/unit` and an HTTP-lev
 | Unique event code | Creating or updating to a code another event uses → **409** `Event code 'X' already exists`. An event may keep its own code. |
 | Ticket count | Must be a whole number ≥ 1 (`"2"`, `2.5`, `0`, `-1` → **400**) and ≤ seats left (→ **400** `Only N seats available`). Seats never change on a rejected request. |
 | No past events | Booking an event whose start time has passed → **400** `Event has already started`. |
+| Events start in the future | Creating an event, or moving its date, to now or earlier → **400** `Event date must be in the future`. Other details of a started event can still be corrected. |
 | Booking record | Stores user, event, tickets, total = price at booking time × tickets, booked-at time and status. Later price changes don't touch existing bookings. |
 | Cancellation | Owner only (**403**), once (**409**), before the event starts (**400**). Marks the booking `CANCELLED` and returns its seats. |
 | Seats | Set when an event is created, then changed only by add-seats, bookings and cancellations. `PUT` rejects `seatsAvailable` so the count always matches its history. |
