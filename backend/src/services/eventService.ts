@@ -51,6 +51,7 @@ export class EventService {
     if (price !== undefined) changes.priceCents = toCents(price);
 
     await this.getExisting(id);
+    if (input.startsAt !== undefined) this.ensureInFuture(input.startsAt);
     if (input.code !== undefined) await this.ensureCodeIsFree(input.code, id);
     return this.events.update(id, changes);
   }
