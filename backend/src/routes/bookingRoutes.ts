@@ -1,8 +1,12 @@
 import { Router } from 'express';
+import { bookingController } from '../controllers/bookingController';
+import { Clock } from '../domain/clock';
+import { BookingService } from '../services/bookingService';
 
-// Placeholder so auth can be tested against a protected route; replaced when bookings land.
-export function bookingRoutes(): Router {
-  return Router().get('/me', (_req, res) => {
-    res.json([]);
-  });
+/** Mounted behind `authenticate`. Booking itself lives at POST /api/events/:id/book. */
+export function bookingRoutes(bookings: BookingService, clock: Clock): Router {
+  const controller = bookingController(bookings, clock);
+  return Router()
+    .get('/me', controller.listMine)
+    .post('/:id/cancel', controller.cancel);
 }

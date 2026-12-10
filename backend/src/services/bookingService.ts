@@ -1,6 +1,6 @@
 import { Clock } from '../domain/clock';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../domain/errors';
-import { BookingRecord, EventRecord } from '../domain/types';
+import { EventRecord } from '../domain/types';
 import { BookingRepository, BookingWithEvent, EventRepository } from '../repositories/types';
 
 export class BookingService {
@@ -44,18 +44,19 @@ export class BookingService {
    * Cancels a booking and returns its tickets to the event. Checked in order:
    * booking exists → caller owns it → not already cancelled → event not started.
    */
-  async cancel(userId: string, bookingId: string): Promise<BookingRecord> {
+  async cancel(userId: string, bookingId: string): Promise<BookingWithEvent> {
     const booking = await this.bookings.findById(bookingId);
     if (!booking) throw new NotFoundError('Booking not found');
     if (booking.userId !== userId) throw new ForbiddenError('You can only cancel your own bookings');
     if (booking.status === 'CANCELLED') throw alreadyCancelled();
 
     const now = this.clock.now();
-    this.ensureNotStarted(await this.getExistingEvent(booking.eventId), now);
+    const event = await this.getExistingEvent(booking.eventId);
+    this.ensureNotStarted(event, now);
     // A parallel cancel of the same booking may have won the race; the repository reports that as null.
     const cancelled = await this.bookings.cancelAndRestoreSeats(bookingId, now);
     if (!cancelled) throw alreadyCancelled();
-    return cancelled;
+    return { ...cancelled, event: { ...event, seatsAvailable: event.seatsAvailable + cancelled.tickets } };
   }
 
   private async getExistingEvent(eventId: string): Promise<EventRecord> {
