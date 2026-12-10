@@ -102,3 +102,95 @@ describe('POST /api/events/:id/book', () => {
     expect(await prisma.booking.count({ where: { eventId: event.id } })).toBe(5);
   });
 });
+
+describe('GET /api/bookings/me', () => {
+  it("lists only the caller's bookings, newest first, with event details and cancellable", async () => {
+    const event = await createEvent({ seatsAvailable: 10 });
+    const other = await tokenFor('USER');
+    await request(app).post(`/api/events/${event.id}/book`).set(auth(user)).send({ tickets: 1 });
+    await request(app).post(`/api/events/${event.id}/book`).set(auth(user)).send({ tickets: 2 });
+    await request(app).post(`/api/events/${event.id}/book`).set(auth(other.token)).send({ tickets: 4 });
+
+    const res = await request(app).get('/api/bookings/me').set(auth(user));
+
+    expect(res.status).toBe(200);
+    expect(res.body.map((b: { tickets: number }) => b.tickets)).toEqual([2, 1]);
+    expect(res.body[0]).toMatchObject({
+      totalPrice: 39.98,
+      status: 'CONFIRMED',
+      cancellable: true,
+      cancelledAt: null,
+      event: { id: event.id, code: 'ROCK24', name: 'Rock Night', venue: 'Pune Arena', startsAt: '2030-01-10T14:30:00.000Z' },
+    });
+  });
+
+  it('marks bookings for events that have started as not cancellable', async () => {
+    const { userId, token } = await tokenFor('USER');
+    const event = await createEvent({ startsAt: new Date('2020-01-01T00:00:00Z') });
+    await prisma.booking.create({
+      data: { userId, eventId: event.id, tickets: 1, totalPriceCents: 1999, bookedAt: new Date('2019-12-01T00:00:00Z') },
+    });
+
+    const res = await request(app).get('/api/bookings/me').set(auth(token));
+
+    expect(res.body).toHaveLength(1);
+    expect(res.body[0]).toMatchObject({ status: 'CONFIRMED', cancellable: false });
+  });
+});
+
+describe('POST /api/bookings/:id/cancel', () => {
+  async function bookTwo() {
+    const event = await createEvent({ seatsAvailable: 10 });
+    const res = await request(app).post(`/api/events/${event.id}/book`).set(auth(user)).send({ tickets: 2 });
+    return { event, bookingId: res.body.id as string };
+  }
+
+  it('cancels the booking and returns the seats', async () => {
+    const { event, bookingId } = await bookTwo();
+
+    const res = await request(app).post(`/api/bookings/${bookingId}/cancel`).set(auth(user));
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id: bookingId, status: 'CANCELLED', cancellable: false, cancelledAt: expect.any(String) });
+    expect(await seatsLeft(event.id)).toBe(10);
+  });
+
+  it("forbids cancelling someone else's booking", async () => {
+    const { bookingId } = await bookTwo();
+    const other = await tokenFor('USER');
+
+    const res = await request(app).post(`/api/bookings/${bookingId}/cancel`).set(auth(other.token));
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.message).toBe('You can only cancel your own bookings');
+  });
+
+  it('refuses to cancel twice', async () => {
+    const { event, bookingId } = await bookTwo();
+    await request(app).post(`/api/bookings/${bookingId}/cancel`).set(auth(user));
+
+    const res = await request(app).post(`/api/bookings/${bookingId}/cancel`).set(auth(user));
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.message).toBe('Booking is already cancelled');
+    expect(await seatsLeft(event.id)).toBe(10);
+  });
+
+  it('refuses once the event has started', async () => {
+    const { userId, token } = await tokenFor('USER');
+    const event = await createEvent({ startsAt: new Date('2020-01-01T00:00:00Z') });
+    const booking = await prisma.booking.create({
+      data: { userId, eventId: event.id, tickets: 1, totalPriceCents: 1999, bookedAt: new Date('2019-12-01T00:00:00Z') },
+    });
+
+    const res = await request(app).post(`/api/bookings/${booking.id}/cancel`).set(auth(token));
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.message).toBe('Event has already started');
+  });
+
+  it('returns 404 for an unknown booking', async () => {
+    const res = await request(app).post('/api/bookings/missing/cancel').set(auth(user));
+    expect(res.status).toBe(404);
+  });
+});
