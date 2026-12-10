@@ -6,37 +6,40 @@ Deadline: 13 Dec 2026, 10:00 PM IST
 
 ## 1. Intent and why
 
-This is Prajwal's take-home for the Incubyte Software Craftsperson Apprenticeship.
-The goal is to get shortlisted. Reviewers read the code, the commit history and
-the AI chat logs closely. They care most about **how** it was built: visible
-TDD, clean SOLID structure, clear naming and honest AI usage. Prajwal then
-has to **extend this code live** in the Craft round (TDD, design and
-refactoring) and discuss it in the screening and technical rounds. So every
-design choice must be one Prajwal can explain and defend in their own words.
-Simplicity beats cleverness.
+Ticketly lets people find upcoming events (concerts, conferences, sports,
+theatre), book tickets and cancel if their plans change, while organisers
+(admins) publish events and manage capacity.
+
+What matters most to the people using it:
+- **Attendees** must be able to trust a booking: if the app says "booked",
+  the seats are theirs, the price they saw is the price they pay, and they
+  can cancel up to the moment the event starts.
+- **Organisers** need the seat count to stay accurate under load: no
+  overselling when many people book at once, and no silent loss of anyone's
+  tickets.
+
+The app is built as the Incubyte Software Craftsperson take-home kata, so it
+is also meant to be small, readable and fully test-driven. Simplicity beats
+cleverness: every design choice should be easy to explain and change.
 
 ## 2. Goals, non-goals, anti-goals
 
 **Goals**
-- Meet every requirement in the assessment PDF (endpoints, business rules,
-  SPA features, deliverables).
-- Show a clear red-green-refactor rhythm in git history, especially for the
-  backend business rules.
-- High, meaningful test coverage. Business rules covered by unit tests, and
-  every endpoint covered by integration tests.
-- A visually pleasant, responsive UI.
-- Stretch, in order: GitHub Actions CI → live deployment.
+- Every endpoint, business rule and screen the brief asks for.
+- Business rules driven by tests first, and every endpoint covered by an
+  HTTP-level test.
+- Correct seat counts under concurrent bookings and cancellations.
+- A pleasant, responsive UI with clear error messages.
+- Stretch, in order: CI on every push, then a live deployment.
 
 **Non-goals**
 - Payments, seat maps, emails, refresh tokens, password reset, pagination
   beyond what's needed, i18n.
 
 **Anti-goals (a failure even if it works)**
-- Code Prajwal can't explain, or "magic" layers they didn't choose.
-- Big-bang commits, or tests written after the code. The history must tell the story.
-- Missing or edited AI chat history in `prompts/`, or commits missing the
-  AI co-author trailer. Either could cause rejection.
-- Anything resembling copied code from other repos or earlier katas.
+- Overselling, or a booking that silently disappears.
+- A "Something went wrong" 500 for input a user could reasonably send.
+- Framework magic that hides how a request flows through the code.
 
 ## 3. Constraints (from the assessment)
 
