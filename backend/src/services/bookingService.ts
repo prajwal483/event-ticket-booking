@@ -1,6 +1,6 @@
 import { Clock } from '../domain/clock';
-import { NotFoundError, ValidationError } from '../domain/errors';
-import { EventRecord } from '../domain/types';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../domain/errors';
+import { BookingRecord, EventRecord } from '../domain/types';
 import { BookingRepository, BookingWithEvent, EventRepository } from '../repositories/types';
 
 export class BookingService {
@@ -35,6 +35,29 @@ export class BookingService {
     return { ...booking, event: { ...event, seatsAvailable: event.seatsAvailable - tickets } };
   }
 
+  /** Newest first, each with its event. */
+  listMine(userId: string): Promise<BookingWithEvent[]> {
+    return this.bookings.findByUserWithEvent(userId);
+  }
+
+  /**
+   * Cancels a booking and returns its tickets to the event. Checked in order:
+   * booking exists → caller owns it → not already cancelled → event not started.
+   */
+  async cancel(userId: string, bookingId: string): Promise<BookingRecord> {
+    const booking = await this.bookings.findById(bookingId);
+    if (!booking) throw new NotFoundError('Booking not found');
+    if (booking.userId !== userId) throw new ForbiddenError('You can only cancel your own bookings');
+    if (booking.status === 'CANCELLED') throw alreadyCancelled();
+
+    const now = this.clock.now();
+    this.ensureNotStarted(await this.getExistingEvent(booking.eventId), now);
+    // A parallel cancel of the same booking may have won the race; the repository reports that as null.
+    const cancelled = await this.bookings.cancelAndRestoreSeats(bookingId, now);
+    if (!cancelled) throw alreadyCancelled();
+    return cancelled;
+  }
+
   private async getExistingEvent(eventId: string): Promise<EventRecord> {
     const event = await this.events.findById(eventId);
     if (!event) throw new NotFoundError('Event not found');
@@ -44,6 +67,10 @@ export class BookingService {
   private ensureNotStarted(event: EventRecord, now: Date): void {
     if (event.startsAt <= now) throw new ValidationError('Event has already started');
   }
+}
+
+function alreadyCancelled(): ConflictError {
+  return new ConflictError('Booking is already cancelled');
 }
 
 function notEnoughSeats(seatsAvailable: number): ValidationError {
