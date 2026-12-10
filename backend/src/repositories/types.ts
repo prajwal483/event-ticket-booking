@@ -40,8 +40,11 @@ export interface EventRepository {
   findById(id: string): Promise<EventRecord | null>;
   findByCode(code: string): Promise<EventRecord | null>;
   update(id: string, changes: EventChanges): Promise<EventRecord>;
-  /** Also removes the event's bookings (callers ensure none are confirmed). */
-  delete(id: string): Promise<void>;
+  /**
+   * Deletes the event and its (cancelled) bookings in one atomic step, unless it
+   * has a confirmed booking. Returns false, deleting nothing, in that case.
+   */
+  deleteUnlessBooked(id: string): Promise<boolean>;
   /** Results are ordered by startsAt, earliest first. */
   search(criteria: EventSearchCriteria): Promise<EventRecord[]>;
   addSeats(id: string, seats: number): Promise<EventRecord>;

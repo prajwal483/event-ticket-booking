@@ -8,7 +8,7 @@ function setup() {
   const events = new InMemoryEventRepository();
   const bookings = new InMemoryBookingRepository(events);
   const clock = new FixedClock(NOW);
-  return { events, bookings, clock, service: new EventService(events, bookings, clock) };
+  return { events, bookings, clock, service: new EventService(events, clock) };
 }
 
 function input(overrides: Partial<EventInput> = {}): EventInput {

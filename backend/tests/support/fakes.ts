@@ -71,8 +71,13 @@ export class InMemoryEventRepository implements EventRepository {
     return { ...event };
   }
 
-  async delete(id: string) {
+  /** Set by the booking fake so this fake can see bookings, as the database can. */
+  hasConfirmedBooking: (eventId: string) => boolean = () => false;
+
+  async deleteUnlessBooked(id: string) {
+    if (this.hasConfirmedBooking(id)) return false;
     this.events.splice(this.events.indexOf(this.mustFind(id)), 1);
+    return true;
   }
 
   async search(c: EventSearchCriteria) {
@@ -104,7 +109,10 @@ export class InMemoryBookingRepository implements BookingRepository {
   readonly bookings: BookingRecord[] = [];
   private nextId = idFactory('b');
 
-  constructor(private readonly events: InMemoryEventRepository) {}
+  constructor(private readonly events: InMemoryEventRepository) {
+    events.hasConfirmedBooking = (eventId) =>
+      this.bookings.some((b) => b.eventId === eventId && b.status === 'CONFIRMED');
+  }
 
   async createWithSeatDecrement(data: NewBooking) {
     const event = this.events.mustFind(data.eventId);

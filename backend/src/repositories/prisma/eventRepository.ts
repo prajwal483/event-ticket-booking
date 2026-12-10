@@ -24,9 +24,13 @@ export class PrismaEventRepository implements EventRepository {
     return toEventRecord(await this.prisma.event.update({ where: { id }, data: changes }));
   }
 
-  async delete(id: string): Promise<void> {
-    // Bookings cascade-delete with the event (see schema.prisma).
-    await this.prisma.event.delete({ where: { id } });
+  async deleteUnlessBooked(id: string): Promise<boolean> {
+    // One DELETE with the booking check in its WHERE clause, so no booking can slip in
+    // between the check and the delete. Cancelled bookings cascade (see schema.prisma).
+    const { count } = await this.prisma.event.deleteMany({
+      where: { id, bookings: { none: { status: 'CONFIRMED' } } },
+    });
+    return count === 1;
   }
 
   async search(criteria: EventSearchCriteria): Promise<EventRecord[]> {

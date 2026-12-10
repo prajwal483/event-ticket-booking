@@ -29,7 +29,7 @@ export function buildDependencies(prisma: PrismaClient, config: Config, clock: C
 
   return {
     authService: new AuthService(users, new BcryptPasswordHasher(), tokens),
-    eventService: new EventService(events, bookings, clock),
+    eventService: new EventService(events, clock),
     bookingService: new BookingService(events, bookings, clock),
     clock,
     tokens,

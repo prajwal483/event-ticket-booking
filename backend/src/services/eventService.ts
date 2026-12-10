@@ -4,7 +4,7 @@ import { istDayEnd, istDayStart } from '../domain/istDateRange';
 import { MAX_SEATS } from '../domain/limits';
 import { toCents } from '../domain/money';
 import { Category, EventRecord } from '../domain/types';
-import { BookingRepository, EventChanges, EventRepository, EventSearchCriteria } from '../repositories/types';
+import { EventChanges, EventRepository, EventSearchCriteria } from '../repositories/types';
 
 /** Event details as an admin enters them (price in currency units, e.g. 19.99). */
 export interface EventInput {
@@ -34,7 +34,6 @@ export type EventUpdate = Partial<Omit<EventInput, 'seatsAvailable'>>;
 export class EventService {
   constructor(
     private readonly events: EventRepository,
-    private readonly bookings: BookingRepository,
     private readonly clock: Clock,
   ) {}
 
@@ -57,10 +56,9 @@ export class EventService {
 
   async delete(id: string): Promise<void> {
     await this.getExisting(id);
-    if ((await this.bookings.countConfirmedForEvent(id)) > 0) {
+    if (!(await this.events.deleteUnlessBooked(id))) {
       throw new ConflictError('Cannot delete an event with confirmed bookings');
     }
-    await this.events.delete(id);
   }
 
   listUpcoming(): Promise<EventRecord[]> {
