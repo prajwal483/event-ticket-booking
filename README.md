@@ -8,7 +8,7 @@ bookings. Admins create, edit and delete events and add seats.
 |---|---|
 | **Backend** | Node 20 · TypeScript · Express 5 · Prisma 6 · SQLite · zod · JWT · bcrypt |
 | **Frontend** | React 19 · Vite · Tailwind CSS 4 · React Router 7 |
-| **Tests** | Jest + supertest (131 tests) · Vitest + React Testing Library (25 tests) |
+| **Tests** | Jest + supertest (143 tests) · Vitest + React Testing Library (25 tests) |
 | **CI** | GitHub Actions: build, lint, test and coverage for both apps on every push |
 
 ![Events dashboard](docs/screenshots/01-dashboard.jpg)
@@ -85,10 +85,13 @@ backend/src
   a `BookingRepository` and a `Clock` through its constructor. Unit tests pass in-memory fakes and a
   fixed clock, so every business rule is tested in milliseconds with no database. Integration tests
   run the real app against a real SQLite file.
+- **Numbers always fit.** Prices are capped at ₹1 lakh, seats at 100,000 per event and a single
+  booking at ₹2 crore, so a typo gets a clear 400 instead of overflowing the database's integers.
 - **Seats can never oversell.** Booking runs one conditional `UPDATE … WHERE seatsAvailable >= tickets`
   inside a transaction, so two people racing for the last seat can't both win. A test fires 10
   simultaneous requests at 5 seats and checks that exactly 5 succeed. Cancelling is guarded the same
-  way, so a double-clicked Cancel can't return seats twice.
+  way, so a double-clicked Cancel can't return seats twice. Deleting an event checks for bookings
+  inside the same `DELETE`, and duplicate emails/codes that race past the service check still get a 409.
 - **Money is stored in whole paise** (`priceCents`, `totalPriceCents`), so ₹19.99 × 3 is exactly ₹59.97.
   The API speaks decimal rupees and rejects prices with more than two decimals.
 - **Errors have one shape:** `{ "error": { "code": "CONFLICT", "message": "Event code 'ROCK24' already exists" } }`.
@@ -156,7 +159,7 @@ the code needed tidying.
 
 | Suite | Tests | Line coverage |
 |---|---|---|
-| Backend: unit (services, domain) + integration (HTTP + SQLite) | **131** | **97%** overall · 100% services · 100% domain |
+| Backend: unit (services, domain) + integration (HTTP + SQLite) | **143** | **98%** overall · 100% services · 100% domain |
 | Frontend: components and pages | **25** | **87%** |
 
 📄 **Full output, including every test name:** [docs/test-report.md](docs/test-report.md)
@@ -217,6 +220,9 @@ The full design and the plan it was built from are in
   - Flaky 401s turned out to be test files running in parallel against one SQLite file.
   - The search tests caught impossible dates (`2030-13-45`) that would have returned a 500.
   - A double-cancel race was caught and fixed with its own failing test first.
+- **Independent review.** A fresh Claude reviewer read the whole branch at the end. It found a real
+  bug: one oversized price could overflow SQLite's 32-bit integers and break event listing for
+  everyone. It also found two race conditions. Each was fixed test-first: failing test, then fix.
 - **Manual testing.** Claude drove the running app in a browser: register, book (seats 120 → 117),
   cancel (seats restored), admin table. It took the screenshots in this README.
 
