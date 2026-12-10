@@ -9,6 +9,10 @@ export function eventController(events: EventService) {
     res.json((await events.listUpcoming()).map(presentEvent));
   };
 
+  const search: RequestHandler = async (_req, res) => {
+    res.json((await events.search(res.locals.query)).map(presentEvent));
+  };
+
   const create: RequestHandler = async (req, res) => {
     res.status(201).json(presentEvent(await events.create(req.body)));
   };
@@ -26,5 +30,5 @@ export function eventController(events: EventService) {
     res.json(presentEvent(await events.addSeats(req.params.id, req.body.seats)));
   };
 
-  return { list, create, update, remove, addSeats };
+  return { list, search, create, update, remove, addSeats };
 }

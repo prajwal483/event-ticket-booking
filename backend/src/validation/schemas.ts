@@ -38,3 +38,24 @@ export const updateEventSchema = createEventSchema
 export const addSeatsSchema = z.object({
   seats: z.number().int('Seats must be a whole number').min(1, 'Seats must be at least 1'),
 });
+
+// Query-string values arrive as strings; blank ones (e.g. an empty search box) count as "not given".
+const blankToUndefined = (value: unknown) => (value === '' ? undefined : value);
+const optionalQuery = <T extends z.ZodType>(schema: T) => z.preprocess(blankToUndefined, schema.optional());
+const day = z.iso.date({ error: 'Dates must be real dates in the form YYYY-MM-DD' });
+const queryPrice = z.coerce.number({ error: 'Price must be a number' }).min(0, 'Price cannot be negative');
+
+export const searchEventsSchema = z
+  .object({
+    name: optionalQuery(z.string().trim()),
+    venue: optionalQuery(z.string().trim()),
+    category: optionalQuery(category),
+    from: optionalQuery(day),
+    to: optionalQuery(day),
+    minPrice: optionalQuery(queryPrice),
+    maxPrice: optionalQuery(queryPrice),
+  })
+  .refine((q) => q.minPrice === undefined || q.maxPrice === undefined || q.minPrice <= q.maxPrice, {
+    message: 'minPrice cannot be greater than maxPrice',
+  })
+  .refine((q) => !q.from || !q.to || q.from <= q.to, { message: 'from cannot be after to' });

@@ -214,6 +214,7 @@ describe('GET /api/events/search', () => {
 
   it.each([
     ['a full date-time instead of a date', 'from=2030-01-10T10:00'],
+    ['an impossible calendar date', 'from=2030-13-45'],
     ['a negative price', 'minPrice=-5'],
     ['a minimum above the maximum', 'minPrice=50&maxPrice=10'],
     ['a start date after the end date', 'from=2030-02-01&to=2030-01-01'],
