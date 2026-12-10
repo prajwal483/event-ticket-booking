@@ -101,6 +101,21 @@ describe('POST /api/events/:id/book', () => {
     expect(await seatsLeft(event.id)).toBe(0);
     expect(await prisma.booking.count({ where: { eventId: event.id } })).toBe(5);
   });
+
+  it('answers every request (no 500s) during a rush of 60 simultaneous bookings', async () => {
+    const event = await createEvent({ seatsAvailable: 30 });
+
+    const responses = await Promise.all(
+      Array.from({ length: 60 }, () =>
+        request(app).post(`/api/events/${event.id}/book`).set(auth(user)).send({ tickets: 1 }),
+      ),
+    );
+
+    const statuses = responses.map((r) => r.status);
+    expect(statuses.filter((s) => s === 201)).toHaveLength(30);
+    expect(statuses.filter((s) => s === 400)).toHaveLength(30);
+    expect(await seatsLeft(event.id)).toBe(0);
+  });
 });
 
 describe('GET /api/bookings/me', () => {
