@@ -36,6 +36,15 @@ describe('POST /api/auth/register', () => {
     expect(res.body.error.message).toEqual(expect.any(String));
   });
 
+  it('gives exactly one 201 and one 409 when the same email registers twice at once', async () => {
+    const results = await Promise.all([
+      request(app).post('/api/auth/register').send(newUser),
+      request(app).post('/api/auth/register').send(newUser),
+    ]);
+
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+  });
+
   it('rejects a duplicate email with 409', async () => {
     await request(app).post('/api/auth/register').send(newUser);
 

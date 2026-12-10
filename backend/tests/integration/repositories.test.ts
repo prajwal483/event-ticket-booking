@@ -2,6 +2,7 @@ import { prisma, resetDb } from '../support/db';
 import { PrismaEventRepository } from '../../src/repositories/prisma/eventRepository';
 import { PrismaBookingRepository } from '../../src/repositories/prisma/bookingRepository';
 import { PrismaUserRepository } from '../../src/repositories/prisma/userRepository';
+import { ConflictError, NotFoundError } from '../../src/domain/errors';
 import { NewEvent } from '../../src/repositories/types';
 
 const events = new PrismaEventRepository(prisma);
@@ -176,6 +177,29 @@ describe('PrismaEventRepository', () => {
     await newEvent({ code: 'ROCK24' });
     expect((await events.findByCode('ROCK24'))?.name).toBe('Rock Night');
     expect(await events.findByCode('NOPE')).toBeNull();
+  });
+});
+
+describe('database constraint errors', () => {
+  it('turns a duplicate event code into a ConflictError', async () => {
+    await newEvent({ code: 'ROCK24' });
+    await expect(newEvent({ code: 'ROCK24' })).rejects.toThrow(new ConflictError("Event code 'ROCK24' already exists"));
+  });
+
+  it('turns an update to a taken code into a ConflictError', async () => {
+    await newEvent({ code: 'TAKEN' });
+    const event = await newEvent({ code: 'MINE' });
+    await expect(events.update(event.id, { code: 'TAKEN' })).rejects.toThrow(new ConflictError("Event code 'TAKEN' already exists"));
+  });
+
+  it('turns a duplicate email into a ConflictError', async () => {
+    await newUser();
+    await expect(newUser()).rejects.toThrow(new ConflictError('An account with this email already exists'));
+  });
+
+  it('turns an event that vanished mid-request into a NotFoundError', async () => {
+    await expect(events.addSeats('missing', 5)).rejects.toThrow(new NotFoundError('Event not found'));
+    await expect(events.update('missing', { name: 'x' })).rejects.toThrow(new NotFoundError('Event not found'));
   });
 });
 
