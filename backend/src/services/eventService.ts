@@ -40,6 +40,7 @@ export class EventService {
   async create(input: EventInput): Promise<EventRecord> {
     const { price, ...details } = input;
     const priceCents = toCents(price);
+    this.ensureInFuture(input.startsAt);
     await this.ensureCodeIsFree(input.code);
     return this.events.create({ ...details, priceCents });
   }
@@ -95,6 +96,10 @@ export class EventService {
     const event = await this.events.findById(id);
     if (!event) throw eventNotFound();
     return event;
+  }
+
+  private ensureInFuture(startsAt: Date): void {
+    if (startsAt <= this.clock.now()) throw new ValidationError('Event date must be in the future');
   }
 
   /** A code is free if no event uses it, or only the event being updated does. */
