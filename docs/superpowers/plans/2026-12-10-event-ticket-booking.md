@@ -38,11 +38,11 @@
 
 ## Review Focus
 
-1. **Two users booking the last seats at the same moment** must never oversell. Owned by Task 7 (parallel-request integration test).
-2. **Odd `tickets` values** (`"2"` as a string, `2.5`, `0`, `-1`, missing) give 400, and seats stay unchanged. Owned by Task 7.
+1. **Two users booking the last seats at the same moment** must never oversell. Owned by Task 6 (parallel-request integration test).
+2. **Odd `tickets` values** (`"2"` as a string, `2.5`, `0`, `-1`, missing) give 400, and seats stay unchanged. Owned by Task 6.
 3. **Expired, malformed or wrongly signed tokens, and tokens for a user who no longer exists,** give 401, not a 500. Owned by Task 3.
-4. **An admin saving an event without changing its code** must not get a 409 from its own code. Owned by Task 5.
-5. **Price arithmetic:** 19.99 × 3 gives exactly `59.97`, and price `10.999` is rejected with 400. Owned by Tasks 4 and 7.
+4. **An admin saving an event without changing its code** must not get a 409 from its own code. Owned by Task 4.
+5. **Price arithmetic:** 19.99 × 3 gives exactly `59.97`, and price `10.999` is rejected with 400. Owned by Tasks 1, 4 and 6.
 
 ---
 
@@ -246,7 +246,7 @@ README.md, prompts/
     - `update(id: string, input: Partial<Omit<EventInput, 'seatsAvailable'>>): Promise<EventRecord>`
     - `delete(id: string): Promise<void>`
     - `listUpcoming(): Promise<EventRecord[]>`
-    - `search(q: SearchQuery): Promise<EventRecord[]>` (Task 6)
+    - `search(q: SearchQuery): Promise<EventRecord[]>` (Task 5)
     - `addSeats(id: string, seats: number): Promise<EventRecord>`
   - `presentEvent(e) → { id, code, name, venue, category, startsAt: ISO, price: number, seatsAvailable }`
 - Exact error messages:
@@ -306,9 +306,7 @@ README.md, prompts/
   - `?from=2026-12-20T10:00` → 400, `?minPrice=-5` → 400, `?minPrice=50&maxPrice=10` → 400
 - [ ] **Step 4:** Run and expect FAIL. Commit `test: search endpoint`. Implement. Run and expect PASS. Commit `feat: search endpoint`.
 
-### Task 6 is merged into Task 5; numbering continues at Task 7 so Review Focus references stay stable.
-
-### Task 7: Booking tickets
+### Task 6: Booking tickets
 
 **Files:**
 - Create: `src/services/bookingService.ts`, `src/controllers/bookingController.ts`, `src/routes/bookingRoutes.ts`
@@ -319,8 +317,8 @@ README.md, prompts/
 - Produces:
   - `class BookingService(events: EventRepository, bookings: BookingRepository, clock: Clock)` with:
     - `book(userId: string, eventId: string, tickets: number): Promise<BookingRecord>`
-    - `listMine(userId: string): Promise<Array<BookingRecord & { event: EventRecord }>>` (Task 8)
-    - `cancel(userId: string, bookingId: string): Promise<BookingRecord>` (Task 8)
+    - `listMine(userId: string): Promise<Array<BookingRecord & { event: EventRecord }>>` (Task 7)
+    - `cancel(userId: string, bookingId: string): Promise<BookingRecord>` (Task 7)
   - `presentBooking(b, now) → { id, eventId, tickets, totalPrice: number, bookedAt: ISO, status, cancelledAt: ISO | null, cancellable: boolean, event?: { id, code, name, venue, startsAt } }`
 - Rule order and exact messages:
   1. `Tickets must be a whole number of at least 1` (400)
@@ -346,7 +344,7 @@ README.md, prompts/
   - concurrency: an event with 5 seats gets 10 parallel `{tickets:1}` requests via `Promise.all`. Exactly 5 return 201, 5 return 400, and final seats = 0.
 - [ ] **Step 4:** Run and expect FAIL. Commit `test: booking endpoint incl. concurrency`. Implement. Run and expect PASS. Commit `feat: booking endpoint`.
 
-### Task 8: My bookings and cancellation
+### Task 7: My bookings and cancellation
 
 **Files:**
 - Modify: `src/services/bookingService.ts`, `src/controllers/bookingController.ts`, `src/routes/bookingRoutes.ts` (replace the probe route from Task 3)
@@ -376,7 +374,7 @@ README.md, prompts/
   - Look for duplication across controllers or services and make one `refactor:` commit if warranted.
   - Run `npm run test:coverage`. Expected: all green, and ≥ 90% lines on `src/services` and `src/domain`.
 
-### Task 9: Frontend scaffold, API client, auth pages
+### Task 8: Frontend scaffold, API client, auth pages
 
 **Files:**
 - Create: `frontend/` via `npm create vite@latest frontend -- --template react-ts`. Add `tailwindcss @tailwindcss/vite react-router-dom` and dev dependencies `vitest @testing-library/react @testing-library/user-event @testing-library/jest-dom jsdom`.
@@ -399,7 +397,7 @@ README.md, prompts/
   - `AdminRoute redirects a USER to /`
 - [ ] **Step 2:** Run `npx vitest run` and expect FAIL. Commit `test: login errors and admin guard`. Implement. Run and expect PASS. Commit `feat: frontend auth and routing`.
 
-### Task 10: Dashboard, search, booking dialog
+### Task 9: Dashboard, search, booking dialog
 
 **Files:**
 - Create: `src/api/events.ts`, `src/api/bookings.ts`, `src/components/{EventCard,SearchBar,BookingDialog}.tsx`, `src/pages/DashboardPage.tsx`
@@ -415,7 +413,7 @@ README.md, prompts/
   - BookingDialog: the + button stops at seatsAvailable, and the total for 3 × 19.99 shows `₹59.97`
 - [ ] **Step 2:** Run and expect FAIL. Commit `test: event card and booking dialog`. Implement, including a responsive grid plus loading, empty and error states. Run and expect PASS. Commit `feat: dashboard, search and booking`.
 
-### Task 11: My Bookings and Admin pages
+### Task 10: My Bookings and Admin pages
 
 **Files:**
 - Create: `src/pages/MyBookingsPage.tsx`, `src/pages/AdminPage.tsx`, `src/components/EventFormModal.tsx`
@@ -430,7 +428,7 @@ README.md, prompts/
   - register → book → see the seats drop → cancel
   - admin create, edit, add seats and delete
 
-### Task 12: README, test report, prompts, CI
+### Task 11: README, test report, prompts, CI
 
 **Files:**
 - Create: `README.md`, `docs/test-report.md`, `.github/workflows/ci.yml`, `prompts/`
@@ -457,9 +455,9 @@ README.md, prompts/
   - Do this as the **last** step before submission so the final session is included.
 - [ ] **Step 5:** Commit each piece separately (`docs:`, `ci:`, `docs: add AI chat history`). Push to a new public GitHub repo with `gh repo create`, **only after Prajwal confirms**. Check CI is green.
 
-### Task 13 (stretch): Deployment
+### Task 12 (stretch): Deployment
 
-- [ ] Only if Tasks 1–12 are done before 13 Dec midday.
+- [ ] Only if Tasks 1–11 are done before 13 Dec midday.
   - Switch the Prisma provider to `postgresql` via a separate `schema.postgres.prisma` used only in deploy.
   - Hosting: Neon for the DB, Render for the API, Vercel for the frontend with `VITE_API_URL` set.
   - Add the live link to the README.
