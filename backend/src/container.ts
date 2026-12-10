@@ -8,12 +8,15 @@ import { PrismaEventRepository } from './repositories/prisma/eventRepository';
 import { PrismaUserRepository } from './repositories/prisma/userRepository';
 import { UserRepository } from './repositories/types';
 import { AuthService } from './services/authService';
+import { BookingService } from './services/bookingService';
 import { EventService } from './services/eventService';
 
 /** Everything the HTTP layer needs. Built once here, by hand — no DI framework. */
 export interface AppDeps {
   authService: AuthService;
   eventService: EventService;
+  bookingService: BookingService;
+  clock: Clock;
   tokens: TokenService;
   users: UserRepository;
 }
@@ -27,6 +30,8 @@ export function buildDependencies(prisma: PrismaClient, config: Config, clock: C
   return {
     authService: new AuthService(users, new BcryptPasswordHasher(), tokens),
     eventService: new EventService(events, bookings, clock),
+    bookingService: new BookingService(events, bookings, clock),
+    clock,
     tokens,
     users,
   };

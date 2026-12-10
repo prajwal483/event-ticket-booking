@@ -20,7 +20,7 @@ export function createApp(deps: AppDeps, config: Pick<Config, 'corsOrigin'>): Ex
   app.use('/api/auth', authRoutes(deps.authService));
 
   const requireUser = authenticate(deps.tokens, deps.users);
-  app.use('/api/events', requireUser, eventRoutes(deps.eventService));
+  app.use('/api/events', requireUser, eventRoutes(deps.eventService, deps.bookingService, deps.clock));
   app.use('/api/bookings', requireUser, bookingRoutes());
 
   app.use(notFoundHandler);

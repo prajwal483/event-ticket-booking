@@ -1,7 +1,7 @@
 import { Clock } from '../domain/clock';
 import { NotFoundError, ValidationError } from '../domain/errors';
-import { BookingRecord, EventRecord } from '../domain/types';
-import { BookingRepository, EventRepository } from '../repositories/types';
+import { EventRecord } from '../domain/types';
+import { BookingRepository, BookingWithEvent, EventRepository } from '../repositories/types';
 
 export class BookingService {
   constructor(
@@ -14,7 +14,7 @@ export class BookingService {
    * Books tickets for a user. Rules are checked in this order:
    * valid ticket count → event exists → event not started → enough seats.
    */
-  async book(userId: string, eventId: string, tickets: number): Promise<BookingRecord> {
+  async book(userId: string, eventId: string, tickets: number): Promise<BookingWithEvent> {
     if (!Number.isInteger(tickets) || tickets < 1) {
       throw new ValidationError('Tickets must be a whole number of at least 1');
     }
@@ -32,7 +32,7 @@ export class BookingService {
     });
     // Someone else may have taken the seats between our read and the atomic update.
     if (!booking) throw notEnoughSeats((await this.getExistingEvent(eventId)).seatsAvailable);
-    return booking;
+    return { ...booking, event: { ...event, seatsAvailable: event.seatsAvailable - tickets } };
   }
 
   private async getExistingEvent(eventId: string): Promise<EventRecord> {

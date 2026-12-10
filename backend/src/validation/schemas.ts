@@ -59,3 +59,11 @@ export const searchEventsSchema = z
     message: 'minPrice cannot be greater than maxPrice',
   })
   .refine((q) => !q.from || !q.to || q.from <= q.to, { message: 'from cannot be after to' });
+
+// No coercion: { "tickets": "2" } is a client bug and gets a 400, not a silent fix.
+export const bookTicketsSchema = z.object({
+  tickets: z
+    .number({ error: 'Tickets must be a whole number of at least 1' })
+    .int('Tickets must be a whole number of at least 1')
+    .min(1, 'Tickets must be a whole number of at least 1'),
+});
