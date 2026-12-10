@@ -130,6 +130,7 @@ export class InMemoryBookingRepository implements BookingRepository {
   async cancelAndRestoreSeats(id: string, cancelledAt: Date) {
     const booking = this.bookings.find((b) => b.id === id);
     if (!booking) throw new Error(`fake: no booking ${id}`);
+    if (booking.status === 'CANCELLED') return null;
     booking.status = 'CANCELLED';
     booking.cancelledAt = cancelledAt;
     this.events.mustFind(booking.eventId).seatsAvailable += booking.tickets;

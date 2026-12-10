@@ -66,7 +66,10 @@ export interface BookingRepository {
   findById(id: string): Promise<BookingRecord | null>;
   /** Newest booking first. */
   findByUserWithEvent(userId: string): Promise<BookingWithEvent[]>;
-  /** Atomically marks the booking cancelled and returns its tickets to the event. */
-  cancelAndRestoreSeats(id: string, cancelledAt: Date): Promise<BookingRecord>;
+  /**
+   * Atomically marks a CONFIRMED booking cancelled and returns its tickets to the event.
+   * Returns null, changing nothing, if the booking was already cancelled.
+   */
+  cancelAndRestoreSeats(id: string, cancelledAt: Date): Promise<BookingRecord | null>;
   countConfirmedForEvent(eventId: string): Promise<number>;
 }

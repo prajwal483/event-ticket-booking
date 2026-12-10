@@ -33,12 +33,15 @@ export class PrismaBookingRepository implements BookingRepository {
     return rows.map(({ event, ...booking }) => ({ ...toBookingRecord(booking), event: toEventRecord(event) }));
   }
 
-  async cancelAndRestoreSeats(id: string, cancelledAt: Date): Promise<BookingRecord> {
+  async cancelAndRestoreSeats(id: string, cancelledAt: Date): Promise<BookingRecord | null> {
     return this.prisma.$transaction(async (tx) => {
-      const booking = await tx.booking.update({
-        where: { id },
+      // Only a CONFIRMED booking flips, so a second, simultaneous cancel changes nothing.
+      const { count } = await tx.booking.updateMany({
+        where: { id, status: 'CONFIRMED' },
         data: { status: 'CANCELLED', cancelledAt },
       });
+      if (count === 0) return null;
+      const booking = await tx.booking.findUniqueOrThrow({ where: { id } });
       await tx.event.update({
         where: { id: booking.eventId },
         data: { seatsAvailable: { increment: booking.tickets } },
