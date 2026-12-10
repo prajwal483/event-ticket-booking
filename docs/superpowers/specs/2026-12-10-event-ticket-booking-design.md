@@ -12,7 +12,7 @@ the AI chat logs closely. They care most about **how** it was built: visible
 TDD, clean SOLID structure, clear naming and honest AI usage. Prajwal then
 has to **extend this code live** in the Craft round (TDD, design and
 refactoring) and discuss it in the screening and technical rounds. So every
-design choice must be one Prajwal can explain and defend in his own words.
+design choice must be one Prajwal can explain and defend in their own words.
 Simplicity beats cleverness.
 
 ## 2. Goals, non-goals, anti-goals
@@ -248,7 +248,7 @@ Admins can also book tickets like any user.
   13. stretch: deployment (Render/Railway for the API, Vercel for the
       frontend; switch the Prisma provider to Neon Postgres for the deployed build only)
 - **Prajwal's role**: Prajwal reviews each step, reruns tests and asks "why"
-  before moving on. The chat log will show him steering decisions. He should
+  before moving on. The chat log will show them steering decisions. They should
   be able to redo any part by hand in an interview.
 
 ## 9. Left to the builder
