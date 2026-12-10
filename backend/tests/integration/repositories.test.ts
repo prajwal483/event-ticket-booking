@@ -146,6 +146,18 @@ describe('PrismaEventRepository', () => {
     expect(updated).toMatchObject({ name: 'Rock Night II', priceCents: 2500, code: 'ROCK24' });
   });
 
+  it('refuses, in one atomic step, to delete an event that has a confirmed booking', async () => {
+    const event = await newEvent();
+    const user = await newUser();
+    await bookings.createWithSeatDecrement({
+      userId: user.id, eventId: event.id, tickets: 1, totalPriceCents: 1999, bookedAt: new Date(),
+    });
+
+    expect(await events.deleteUnlessBooked(event.id)).toBe(false);
+    expect(await events.findById(event.id)).not.toBeNull();
+    expect(await bookings.countConfirmedForEvent(event.id)).toBe(1);
+  });
+
   it('deletes an event together with its cancelled bookings', async () => {
     const event = await newEvent();
     const user = await newUser();
@@ -154,7 +166,7 @@ describe('PrismaEventRepository', () => {
     });
     await bookings.cancelAndRestoreSeats(booking!.id, new Date());
 
-    await events.delete(event.id);
+    expect(await events.deleteUnlessBooked(event.id)).toBe(true);
 
     expect(await events.findById(event.id)).toBeNull();
     expect(await bookings.findById(booking!.id)).toBeNull();
