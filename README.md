@@ -8,7 +8,7 @@ bookings. Admins create, edit and delete events and add seats.
 |---|---|
 | **Backend** | Node 20 · TypeScript · Express 5 · Prisma 6 · SQLite · zod · JWT · bcrypt |
 | **Frontend** | React 19 · Vite · Tailwind CSS 4 · React Router 7 |
-| **Tests** | Jest + supertest (143 tests) · Vitest + React Testing Library (25 tests) |
+| **Tests** | Jest + supertest (149 tests) · Vitest + React Testing Library (32 tests) |
 | **CI** | GitHub Actions: build, lint, test and coverage for both apps on every push |
 
 ![Events dashboard](docs/screenshots/01-dashboard.jpg)
@@ -160,8 +160,8 @@ the code needed tidying.
 
 | Suite | Tests | Line coverage |
 |---|---|---|
-| Backend: unit (services, domain) + integration (HTTP + SQLite) | **143** | **98%** overall · 100% services · 100% domain |
-| Frontend: components and pages | **25** | **87%** |
+| Backend: unit (services, domain) + integration (HTTP + SQLite) | **149** | **98%** overall · 100% services · 100% domain |
+| Frontend: components and pages | **32** | **88%** (every source file counted) |
 
 📄 **Full output, including every test name:** [docs/test-report.md](docs/test-report.md)
 
