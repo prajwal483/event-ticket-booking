@@ -63,6 +63,17 @@ describe('BookingService.book', () => {
     await expect(service.book('u1', event.id, 2)).rejects.toThrow(new ValidationError('Only 1 seat available'));
   });
 
+  it('rejects a booking whose total is too large to store', async () => {
+    const { service, events } = setup();
+    // Rs 1,00,000 x 300 tickets = Rs 3 crore, above the Rs 2 crore per-booking limit.
+    const event = await events.create(eventData({ priceCents: 10_000_000, seatsAvailable: 500 }));
+
+    await expect(service.book('u1', event.id, 300)).rejects.toThrow(
+      new ValidationError('A single booking cannot cost more than ₹2 crore'),
+    );
+    expect((await events.findById(event.id))?.seatsAvailable).toBe(500);
+  });
+
   it('can book exactly the remaining seats', async () => {
     const { service, events } = setup();
     const event = await events.create(eventData({ seatsAvailable: 3 }));

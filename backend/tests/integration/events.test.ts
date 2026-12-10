@@ -90,6 +90,18 @@ describe('POST /api/events', () => {
     const res = await request(app).post('/api/events').set(auth(admin)).send(withoutName);
     expect(res.status).toBe(400);
   });
+
+  it.each([
+    ['a price above the maximum (an extra-zeros typo)', { price: 30_000_000 }],
+    ['an absurd price', { price: 1e300 }],
+    ['more seats than the maximum', { seatsAvailable: 2_000_000_000 }],
+  ])('rejects %s with 400 and keeps listing working', async (_label, overrides) => {
+    const res = await request(app).post('/api/events').set(auth(admin)).send({ ...rockNight, ...overrides });
+
+    expect(res.status).toBe(400);
+    expect(await prisma.event.count()).toBe(0);
+    expect((await request(app).get('/api/events').set(auth(user))).status).toBe(200);
+  });
 });
 
 describe('PUT /api/events/:id', () => {
@@ -169,6 +181,16 @@ describe('POST /api/events/:id/add-seats', () => {
     expect(res.body.seatsAvailable).toBe(150);
   });
 
+  it('refuses to push the total past the seat maximum and leaves seats unchanged', async () => {
+    const event = await createEvent({ seatsAvailable: 100 });
+
+    const res = await request(app).post(`/api/events/${event.id}/add-seats`).set(auth(admin)).send({ seats: 99_950 });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.message).toBe('An event can have at most 100000 seats');
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).seatsAvailable).toBe(100);
+  });
+
   it.each([[0], [-5], [1.5], ['10']])('rejects seats = %p with 400', async (seats) => {
     const event = await createEvent();
     const res = await request(app).post(`/api/events/${event.id}/add-seats`).set(auth(admin)).send({ seats });
@@ -220,6 +242,7 @@ describe('GET /api/events/search', () => {
     ['a start date after the end date', 'from=2030-02-01&to=2030-01-01'],
     ['an unknown category', 'category=OPERA'],
     ['a non-numeric price', 'maxPrice=cheap'],
+    ['an absurd price', 'maxPrice=1e300'],
   ])('rejects %s with 400', async (_label, query) => {
     const res = await request(app).get(`/api/events/search?${query}`).set(auth(user));
     expect(res.status).toBe(400);
