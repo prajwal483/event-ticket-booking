@@ -40,6 +40,11 @@ Simplicity beats cleverness.
 
 ## 3. Constraints (from the assessment)
 
+This spec was reconciled line by line against the assessment PDF on
+2026-12-10. Endpoint paths, body fields (`tickets`, `seats`) and business
+rules are taken verbatim from it, and the spec is authoritative for planning.
+
+
 - Backend: Node.js + TypeScript + Express. A real database: SQLite file via Prisma.
 - Frontend: React SPA with HTML5, CSS3 and Tailwind.
 - JWT token auth. Users can register and log in.
@@ -146,7 +151,9 @@ booking requests.
 - `GET /api/events/search?name=&venue=&category=&from=&to=&minPrice=&maxPrice=`
   - all params optional and combined with AND
   - name and venue are case-insensitive substring matches
-  - `from`/`to` are ISO dates and inclusive
+  - `from`/`to` are calendar dates (`YYYY-MM-DD`), inclusive, interpreted in
+    IST (Asia/Kolkata): `from` = 00:00 IST, `to` = 23:59:59.999 IST.
+    Full datetimes are rejected with 400. *(Builder's call: users are in India.)*
   - price bounds are in currency units
   - only upcoming events are returned unless `from` is given explicitly
   - invalid params give 400
