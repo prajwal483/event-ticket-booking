@@ -68,6 +68,22 @@ describe('PrismaBookingRepository', () => {
     expect((await events.findById(event.id))?.seatsAvailable).toBe(3);
   });
 
+  it('returns null and restores nothing when the booking is already cancelled', async () => {
+    const event = await newEvent();
+    const user = await newUser();
+    const booking = await bookings.createWithSeatDecrement({
+      userId: user.id, eventId: event.id, tickets: 2, totalPriceCents: 3998, bookedAt: new Date(),
+    });
+
+    const results = await Promise.all([
+      bookings.cancelAndRestoreSeats(booking!.id, new Date()),
+      bookings.cancelAndRestoreSeats(booking!.id, new Date()),
+    ]);
+
+    expect(results.filter((r) => r === null)).toHaveLength(1);
+    expect((await events.findById(event.id))?.seatsAvailable).toBe(3);
+  });
+
   it("lists a user's bookings newest first with the event attached", async () => {
     const event = await newEvent({ seatsAvailable: 10 });
     const user = await newUser();
