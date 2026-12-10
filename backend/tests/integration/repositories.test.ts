@@ -97,17 +97,6 @@ describe('PrismaBookingRepository', () => {
     expect(list.map((b) => b.bookedAt.toISOString())).toEqual(['2026-12-05T00:00:00.000Z', '2026-12-01T00:00:00.000Z']);
     expect(list[0].event.code).toBe('ROCK24');
   });
-
-  it('counts only confirmed bookings for an event', async () => {
-    const event = await newEvent({ seatsAvailable: 10 });
-    const user = await newUser();
-    const base = { userId: user.id, eventId: event.id, tickets: 1, totalPriceCents: 1999, bookedAt: new Date() };
-    const first = await bookings.createWithSeatDecrement(base);
-    await bookings.createWithSeatDecrement(base);
-    await bookings.cancelAndRestoreSeats(first!.id, new Date());
-
-    expect(await bookings.countConfirmedForEvent(event.id)).toBe(1);
-  });
 });
 
 describe('PrismaEventRepository', () => {
@@ -156,7 +145,7 @@ describe('PrismaEventRepository', () => {
 
     expect(await events.deleteUnlessBooked(event.id)).toBe(false);
     expect(await events.findById(event.id)).not.toBeNull();
-    expect(await bookings.countConfirmedForEvent(event.id)).toBe(1);
+    expect(await prisma.booking.count({ where: { eventId: event.id, status: 'CONFIRMED' } })).toBe(1);
   });
 
   it('deletes an event together with its cancelled bookings', async () => {

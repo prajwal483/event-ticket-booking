@@ -74,5 +74,4 @@ export interface BookingRepository {
    * Returns null, changing nothing, if the booking was already cancelled.
    */
   cancelAndRestoreSeats(id: string, cancelledAt: Date): Promise<BookingRecord | null>;
-  countConfirmedForEvent(eventId: string): Promise<number>;
 }

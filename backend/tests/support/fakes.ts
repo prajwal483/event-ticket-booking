@@ -144,8 +144,4 @@ export class InMemoryBookingRepository implements BookingRepository {
     this.events.mustFind(booking.eventId).seatsAvailable += booking.tickets;
     return { ...booking };
   }
-
-  async countConfirmedForEvent(eventId: string) {
-    return this.bookings.filter((b) => b.eventId === eventId && b.status === 'CONFIRMED').length;
-  }
 }

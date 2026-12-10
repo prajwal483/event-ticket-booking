@@ -49,8 +49,4 @@ export class PrismaBookingRepository implements BookingRepository {
       return toBookingRecord(booking);
     });
   }
-
-  countConfirmedForEvent(eventId: string): Promise<number> {
-    return this.prisma.booking.count({ where: { eventId, status: 'CONFIRMED' } });
-  }
 }
