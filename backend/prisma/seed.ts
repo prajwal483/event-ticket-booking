@@ -2,14 +2,14 @@
  * Seeds a local database with an admin account and sample events.
  * Run with `npm run seed`. Safe to run again: existing records are kept.
  */
-import { PrismaClient } from '@prisma/client';
 import dotenv from 'dotenv';
 import { BcryptPasswordHasher } from '../src/auth/passwordHasher';
+import { createPrismaClient } from '../src/db';
 import { Category } from '../src/domain/types';
 
 dotenv.config({ quiet: true });
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 const DAY = 24 * 60 * 60 * 1000;
 
 /** A time `days` from now, at the given hour in India time, so sample events stay upcoming. */

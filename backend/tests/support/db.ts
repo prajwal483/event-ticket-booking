@@ -1,6 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../../src/db';
 
-export const prisma = new PrismaClient();
+export const prisma = createPrismaClient();
 
 /** Empties every table, children first, so each test starts clean. */
 export async function resetDb(): Promise<void> {

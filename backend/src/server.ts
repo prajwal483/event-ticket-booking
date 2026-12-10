@@ -1,10 +1,10 @@
-import { PrismaClient } from '@prisma/client';
 import { createApp } from './app';
 import { loadConfig } from './config';
 import { buildDependencies } from './container';
+import { createPrismaClient } from './db';
 
 const config = loadConfig();
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 const app = createApp(buildDependencies(prisma, config), config);
 
 app.listen(config.port, () => {
