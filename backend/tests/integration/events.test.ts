@@ -34,7 +34,10 @@ async function createEvent(overrides: Record<string, unknown> = {}) {
 describe('GET /api/events', () => {
   it('lists upcoming events only', async () => {
     await createEvent();
-    await createEvent({ code: 'OLD', startsAt: '2020-01-01T00:00:00.000Z' });
+    // A finished event can't be created through the API any more, so it goes straight into the database.
+    await prisma.event.create({
+      data: { code: 'OLD', name: 'Old Show', venue: 'Pune Arena', category: 'CONCERT', startsAt: new Date('2020-01-01T00:00:00Z'), priceCents: 1999, seatsAvailable: 10 },
+    });
 
     const res = await request(app).get('/api/events').set(auth(user));
 

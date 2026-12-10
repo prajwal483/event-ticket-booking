@@ -1,5 +1,6 @@
 import { ConflictError, NotFoundError, ValidationError } from '../../src/domain/errors';
 import { EventInput, EventService } from '../../src/services/eventService';
+import { NewEvent } from '../../src/repositories/types';
 import { FixedClock, InMemoryBookingRepository, InMemoryEventRepository } from '../support/fakes';
 
 const NOW = new Date('2026-12-10T12:00:00Z');
@@ -22,6 +23,12 @@ function input(overrides: Partial<EventInput> = {}): EventInput {
     seatsAvailable: 100,
     ...overrides,
   };
+}
+
+/** Puts an event straight into the fake store, e.g. one that has already started. */
+function storeDirectly(events: InMemoryEventRepository, overrides: Partial<NewEvent> = {}) {
+  const { price, ...details } = input();
+  return events.create({ ...details, priceCents: Math.round(price * 100), ...overrides });
 }
 
 describe('EventService.create', () => {
@@ -113,10 +120,10 @@ describe('EventService.delete', () => {
 
 describe('EventService.listUpcoming', () => {
   it('returns only events that have not started, earliest first', async () => {
-    const { service } = setup();
+    const { service, events } = setup();
     await service.create(input({ code: 'LATER', startsAt: new Date('2026-12-30T10:00:00Z') }));
-    await service.create(input({ code: 'PAST', startsAt: new Date('2026-12-01T10:00:00Z') }));
-    await service.create(input({ code: 'NOW', startsAt: NOW }));
+    await storeDirectly(events, { code: 'PAST', startsAt: new Date('2026-12-01T10:00:00Z') });
+    await storeDirectly(events, { code: 'NOW', startsAt: NOW });
     await service.create(input({ code: 'SOON', startsAt: new Date('2026-12-11T10:00:00Z') }));
 
     const upcoming = await service.listUpcoming();
@@ -140,16 +147,16 @@ describe('EventService.addSeats', () => {
 });
 
 describe('EventService.search', () => {
-  async function seed(service: EventService) {
+  async function seed(service: EventService, events: InMemoryEventRepository) {
     await service.create(input({ code: 'ROCK', name: 'Rock Night', category: 'CONCERT', price: 20, startsAt: new Date('2026-12-15T10:00:00Z') }));
     await service.create(input({ code: 'JAZZ', name: 'Jazz Evening', category: 'CONCERT', price: 50, startsAt: new Date('2026-12-16T10:00:00Z') }));
     await service.create(input({ code: 'IPL', name: 'Rock Cricket Cup', category: 'SPORTS', venue: 'Wankhede', price: 80, startsAt: new Date('2026-12-17T10:00:00Z') }));
-    await service.create(input({ code: 'PAST', name: 'Rock Classic', category: 'CONCERT', price: 20, startsAt: new Date('2026-12-01T10:00:00Z') }));
+    await storeDirectly(events, { code: 'PAST', name: 'Rock Classic', category: 'CONCERT', priceCents: 2000, startsAt: new Date('2026-12-01T10:00:00Z') });
   }
 
   it('returns only upcoming events when no criteria are given', async () => {
-    const { service } = setup();
-    await seed(service);
+    const { service, events } = setup();
+    await seed(service, events);
 
     const found = await service.search({});
 
@@ -157,8 +164,8 @@ describe('EventService.search', () => {
   });
 
   it('combines name and category with AND', async () => {
-    const { service } = setup();
-    await seed(service);
+    const { service, events } = setup();
+    await seed(service, events);
 
     const found = await service.search({ name: 'rock', category: 'CONCERT' });
 
@@ -166,8 +173,8 @@ describe('EventService.search', () => {
   });
 
   it('filters by venue', async () => {
-    const { service } = setup();
-    await seed(service);
+    const { service, events } = setup();
+    await seed(service, events);
 
     expect((await service.search({ venue: 'wankhede' })).map((e) => e.code)).toEqual(['IPL']);
   });
@@ -185,8 +192,8 @@ describe('EventService.search', () => {
   });
 
   it('includes past events when a start date is given explicitly', async () => {
-    const { service } = setup();
-    await seed(service);
+    const { service, events } = setup();
+    await seed(service, events);
 
     const found = await service.search({ name: 'rock', from: '2026-11-01' });
 
@@ -194,8 +201,8 @@ describe('EventService.search', () => {
   });
 
   it('filters by an inclusive price range', async () => {
-    const { service } = setup();
-    await seed(service);
+    const { service, events } = setup();
+    await seed(service, events);
 
     const found = await service.search({ minPrice: 20, maxPrice: 50 });
 
