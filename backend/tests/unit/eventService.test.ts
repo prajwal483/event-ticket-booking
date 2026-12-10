@@ -49,6 +49,18 @@ describe('EventService.create', () => {
     );
   });
 
+  it.each([
+    ['in the past', new Date('2026-12-09T12:00:00Z')],
+    ['right now', NOW],
+  ])('rejects an event that starts %s', async (_label, startsAt) => {
+    const { service, events } = setup();
+
+    await expect(service.create(input({ startsAt }))).rejects.toThrow(
+      new ValidationError('Event date must be in the future'),
+    );
+    expect(events.events).toHaveLength(0);
+  });
+
   it('rejects a price with more than two decimals', async () => {
     const { service } = setup();
     await expect(service.create(input({ price: 10.999 }))).rejects.toThrow(ValidationError);
