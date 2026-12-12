@@ -59,7 +59,7 @@ export class EventService {
   async delete(id: string): Promise<void> {
     await this.getExisting(id);
     if (!(await this.events.deleteUnlessBooked(id))) {
-      throw new ConflictError('Cannot delete an event with confirmed bookings');
+      throw new ConflictError('Cannot delete an event with booking history');
     }
   }
 

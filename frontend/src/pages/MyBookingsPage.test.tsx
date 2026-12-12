@@ -1,4 +1,5 @@
-import { screen, within } from '@testing-library/react'
+import { vi } from 'vitest'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Booking } from '../api/types'
 import { mockFetch, renderAt, signInAs } from '../test/utils'
@@ -28,6 +29,21 @@ describe('MyBookingsPage', () => {
     expect(within(rockRow).getByRole('button', { name: 'Cancel booking' })).toBeInTheDocument()
     expect(within(jazzRow).queryByRole('button', { name: 'Cancel booking' })).not.toBeInTheDocument()
     expect(within(jazzRow).getByText('Cancelled')).toBeInTheDocument()
+  })
+
+  it('removes Cancel and updates status when the event starts while open', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    try {
+      vi.setSystemTime(new Date('2030-01-10T14:29:30.000Z'))
+      mockFetch({ body: [upcoming] })
+      renderAt('/bookings', <MyBookingsPage />)
+      expect(await screen.findByRole('button', { name: 'Cancel booking' })).toBeInTheDocument()
+      await act(async () => { vi.advanceTimersByTime(60_000) })
+      expect(screen.queryByRole('button', { name: 'Cancel booking' })).not.toBeInTheDocument()
+      expect(screen.getByText('Event started')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('asks for confirmation, then cancels and refreshes the list', async () => {

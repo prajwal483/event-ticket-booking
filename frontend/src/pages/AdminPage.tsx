@@ -131,7 +131,7 @@ export function AdminPage() {
       {dialog?.kind === 'delete' && (
         <ConfirmDialog
           title={`Delete ${dialog.event.name}?`}
-          message="This removes the event permanently. Events with active bookings can't be deleted."
+          message="This removes the event permanently. Events with booking history can't be deleted."
           confirmLabel="Delete event"
           onConfirm={() => finish(deleteEvent(dialog.event.id), `Deleted ${dialog.event.name}`)}
           onClose={() => setDialog(null)}

@@ -7,12 +7,13 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useToast } from '../components/Toast'
 import { Button, ErrorBanner, Spinner } from '../components/ui'
 import { formatDateTime, formatPrice } from '../format'
+import { useNow } from '../useNow'
 
-function StatusPill({ booking }: { booking: Booking }) {
+function StatusPill({ booking, now }: { booking: Booking; now: Date }) {
   if (booking.status === 'CANCELLED') {
     return <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-xs font-semibold text-slate-600">Cancelled</span>
   }
-  if (!booking.cancellable) {
+  if (!booking.cancellable || new Date(booking.event.startsAt) <= now) {
     return <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-semibold text-sky-800">Event started</span>
   }
   return <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">Confirmed</span>
@@ -20,6 +21,7 @@ function StatusPill({ booking }: { booking: Booking }) {
 
 export function MyBookingsPage() {
   const toast = useToast()
+  const now = useNow()
   const [bookings, setBookings] = useState<Booking[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [toCancel, setToCancel] = useState<Booking | null>(null)
@@ -74,7 +76,7 @@ export function MyBookingsPage() {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-semibold text-slate-900">{booking.event.name}</h2>
-                  <StatusPill booking={booking} />
+                  <StatusPill booking={booking} now={now} />
                 </div>
                 <p className="mt-1 text-sm text-slate-500">
                   {booking.event.venue} · {formatDateTime(booking.event.startsAt)}
@@ -87,7 +89,7 @@ export function MyBookingsPage() {
                   {booking.tickets} {booking.tickets === 1 ? 'ticket' : 'tickets'}
                 </p>
               </div>
-              {booking.cancellable && (
+              {booking.cancellable && new Date(booking.event.startsAt) > now && (
                 <Button variant="secondary" aria-label="Cancel booking" onClick={() => setToCancel(booking)}>
                   Cancel
                 </Button>

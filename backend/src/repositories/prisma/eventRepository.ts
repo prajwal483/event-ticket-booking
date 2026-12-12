@@ -35,9 +35,9 @@ export class PrismaEventRepository implements EventRepository {
 
   async deleteUnlessBooked(id: string): Promise<boolean> {
     // One DELETE with the booking check in its WHERE clause, so no booking can slip in
-    // between the check and the delete. Cancelled bookings cascade (see schema.prisma).
+    // between the check and the delete. Keep all booking history, including cancelled bookings.
     const { count } = await this.prisma.event.deleteMany({
-      where: { id, bookings: { none: { status: 'CONFIRMED' } } },
+      where: { id, bookings: { none: {} } },
     });
     return count === 1;
   }

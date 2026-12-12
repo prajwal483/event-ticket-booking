@@ -62,14 +62,24 @@ describe('EventFormModal', () => {
     await userEvent.type(screen.getByLabelText('Name'), 'Rock Night II')
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
-    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ name: 'Rock Night II', code: 'ROCK24', price: 19.99 }))
+    expect(onSubmit).toHaveBeenCalledWith({ name: 'Rock Night II' })
     expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('seatsAvailable')
+  })
+
+  it('edits a past venue without resending or rounding the unchanged start time', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined)
+    render(<EventFormModal event={{ ...existing, startsAt: '2020-01-10T14:30:45.123Z' }} onSubmit={onSubmit} onClose={vi.fn()} />)
+    await userEvent.clear(screen.getByLabelText('Venue'))
+    await userEvent.type(screen.getByLabelText('Venue'), 'New venue')
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(onSubmit).toHaveBeenCalledWith({ venue: 'New venue' })
   })
 
   it("shows the server's error, such as a duplicate code", async () => {
     const onSubmit = vi.fn().mockRejectedValue(new Error('x'))
     render(<EventFormModal event={existing} onSubmit={onSubmit} onClose={vi.fn()} />)
 
+    await userEvent.type(screen.getByLabelText('Name'), ' changed')
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     expect(await screen.findByRole('alert')).toBeInTheDocument()

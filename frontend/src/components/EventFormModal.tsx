@@ -60,10 +60,18 @@ export function EventFormModal({ event, onSubmit, onClose }: Props) {
       startsAt: fromIstInputValue(values.startsAt),
       price: Number(values.price),
     }
+    const original = initialValues(event)
+    const changes: EventUpdate = Object.fromEntries(
+      Object.entries(details).filter(([key]) => values[key as keyof FormValues] !== original[key as keyof FormValues]),
+    )
+    if (editing && Object.keys(changes).length === 0) {
+      setError('Change at least one field')
+      return
+    }
     setError(null)
     setSaving(true)
     try {
-      await onSubmit(editing ? details : { ...details, seatsAvailable: Number(values.seatsAvailable) })
+      await onSubmit(editing ? changes : { ...details, seatsAvailable: Number(values.seatsAvailable) })
     } catch (err) {
       setError(errorMessage(err))
       setSaving(false)

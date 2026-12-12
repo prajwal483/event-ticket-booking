@@ -172,7 +172,7 @@ describe('DELETE /api/events/:id', () => {
     const res = await request(app).delete(`/api/events/${event.id}`).set(auth(admin));
 
     expect(res.status).toBe(409);
-    expect(res.body.error.message).toBe('Cannot delete an event with confirmed bookings');
+    expect(res.body.error.message).toBe('Cannot delete an event with booking history');
   });
 
   it('forbids regular users', async () => {

@@ -125,19 +125,19 @@ describe('EventService.delete', () => {
     await bookings.createWithSeatDecrement({ userId: 'u1', eventId: event.id, tickets: 1, totalPriceCents: 1999, bookedAt: NOW });
 
     await expect(service.delete(event.id)).rejects.toThrow(
-      new ConflictError('Cannot delete an event with confirmed bookings'),
+      new ConflictError('Cannot delete an event with booking history'),
     );
   });
 
-  it('deletes an event whose bookings are all cancelled', async () => {
+  it('refuses deletion when bookings are cancelled', async () => {
     const { service, bookings, events } = setup();
     const event = await service.create(input());
     const booking = await bookings.createWithSeatDecrement({ userId: 'u1', eventId: event.id, tickets: 1, totalPriceCents: 1999, bookedAt: NOW });
     await bookings.cancelAndRestoreSeats(booking!.id, NOW);
 
-    await service.delete(event.id);
+    await expect(service.delete(event.id)).rejects.toThrow(new ConflictError('Cannot delete an event with booking history'));
 
-    expect(await events.findById(event.id)).toBeNull();
+    expect(await events.findById(event.id)).not.toBeNull();
   });
 
   it('rejects an unknown event', async () => {

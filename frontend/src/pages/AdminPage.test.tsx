@@ -21,14 +21,14 @@ describe('AdminPage', () => {
   it("shows the server's reason when an event cannot be deleted", async () => {
     mockFetch(
       { body: [rockNight] },
-      { status: 409, body: { error: { code: 'CONFLICT', message: 'Cannot delete an event with confirmed bookings' } } },
+      { status: 409, body: { error: { code: 'CONFLICT', message: 'Cannot delete an event with booking history' } } },
     )
     renderAt('/admin', <AdminPage />)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Delete Rock Night' }))
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete event' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Cannot delete an event with confirmed bookings')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cannot delete an event with booking history')
   })
 
   it('adds seats to an event', async () => {

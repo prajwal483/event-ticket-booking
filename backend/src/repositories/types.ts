@@ -41,8 +41,8 @@ export interface EventRepository {
   findByCode(code: string): Promise<EventRecord | null>;
   update(id: string, changes: EventChanges): Promise<EventRecord>;
   /**
-   * Deletes the event and its (cancelled) bookings in one atomic step, unless it
-   * has a confirmed booking. Returns false, deleting nothing, in that case.
+   * Deletes the event in one atomic step only when it has no bookings.
+   * Returns false without deleting anything when any booking history exists.
    */
   deleteUnlessBooked(id: string): Promise<boolean>;
   /** Results are ordered by startsAt, earliest first. */

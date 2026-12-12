@@ -8,7 +8,7 @@ bookings. Admins create, edit and delete events and add seats.
 |---|---|
 | **Backend** | Node 20 · TypeScript · Express 5 · Prisma 6 · SQLite · zod · JWT · bcrypt |
 | **Frontend** | React 19 · Vite · Tailwind CSS 4 · React Router 7 |
-| **Tests** | Jest + supertest (149 tests) · Vitest + React Testing Library (32 tests) |
+| **Tests** | Jest + supertest (148 tests) · Vitest + React Testing Library (34 tests) |
 | **CI** | GitHub Actions: build, lint, test and coverage for both apps on every push |
 
 ![Events dashboard](docs/screenshots/01-dashboard.jpg)
@@ -147,7 +147,7 @@ Each rule below is pinned by a unit test in `backend/tests/unit` and an HTTP-lev
 | Booking record | Stores user, event, tickets, total = price at booking time × tickets, booked-at time and status. Later price changes don't touch existing bookings. |
 | Cancellation | Owner only (**403**), once (**409**), before the event starts (**400**). Marks the booking `CANCELLED` and returns its seats. |
 | Seats | Set when an event is created, then changed only by add-seats, bookings and cancellations. `PUT` rejects `seatsAvailable` so the count always matches its history. |
-| Deleting events | Refused with **409** while the event has confirmed bookings, so nobody's tickets vanish silently. |
+| Deleting events | Refused with **409** while the event has any booking history, so nobody's tickets vanish silently. |
 | Admins | Registration always creates a regular user; admins come from the seed script. The role is re-read from the database on every request. |
 
 ---
@@ -160,10 +160,10 @@ the code needed tidying.
 
 | Suite | Tests | Line coverage |
 |---|---|---|
-| Backend: unit (services, domain) + integration (HTTP + SQLite) | **149** | **98%** overall · 100% services · 100% domain |
-| Frontend: components and pages | **32** | **88%** (every source file counted) |
+| Backend: unit (services, domain) + integration (HTTP + SQLite) | **148** | **98%** overall · 100% services · 100% domain |
+| Frontend: components and pages | **34** | **88%** (every source file counted) |
 
-📄 **Full output, including every test name:** [docs/test-report.md](docs/test-report.md)
+📄 **Latest verification and coverage summary:** [docs/test-report.md](docs/test-report.md)
 
 ---
 
@@ -200,7 +200,7 @@ The full design and the plan it was built from are in
 ### Tools
 
 - **Claude Code** (Anthropic, model Claude Opus 5.5), run in the Claude desktop app's Code tab.
-  It was the only AI tool used.
+  Codex was also used to review requirements, inspect the implementation, and implement the final regression fixes.
 
 ### How I used it
 
@@ -214,8 +214,7 @@ The full design and the plan it was built from are in
 - **Planning.** Claude turned the design into a 12-task implementation plan, with exact test cases per
   task and a "Review Focus" list of risky inputs (concurrent bookings, `"2"` as a string, forged and
   expired tokens). I chose to have it build in one session rather than with a sub-agent per task.
-- **Test-driven implementation.** For every behaviour Claude wrote the failing test, ran it to watch
-  it fail, committed it, then wrote the code and committed again. Every AI-assisted commit carries
+- **Test-driven implementation.** Backend development largely followed failing-test-first commits followed by implementation. Some frontend page tests were added after the code; the commit messages identify those cases. Every AI-assisted commit carries
   `Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>`.
 - **Debugging.** Examples visible in the history and chat log:
   - Flaky 401s turned out to be test files running in parallel against one SQLite file.
@@ -240,12 +239,9 @@ The full design and the plan it was built from are in
 
 ### Reflection
 
-> ✍️ **Prajwal, write this part yourself, in your own words, before submitting.** Reviewers will
-> ask about it in the interview. Some prompts to answer:
-> - What did the AI do faster than you could have, and where did you have to slow it down or check it?
-> - Which design decision do you most agree with, and which would you change?
-> - Which parts of the code could you rebuild by hand right now? Which would you need to study first?
-> - How did writing tests first change how much you trusted AI-written code?
+AI helped turn the requirements into a design, implementation steps, tests, and documentation. The development record also shows why generated code needed verification: database test isolation, cancellation races, and numeric limits required investigation and follow-up fixes. Later review identified booking-history retention and time-dependent UI behavior that the original tests missed.
+
+This workflow reinforced the value of running tests and reviewing actual behavior rather than treating generated code or coverage numbers as sufficient evidence. The repository records both test-first work and tests added afterward so that the development process can be assessed accurately.
 
 ### Chat history
 

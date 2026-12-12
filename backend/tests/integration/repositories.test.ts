@@ -148,7 +148,7 @@ describe('PrismaEventRepository', () => {
     expect(await prisma.booking.count({ where: { eventId: event.id, status: 'CONFIRMED' } })).toBe(1);
   });
 
-  it('deletes an event together with its cancelled bookings', async () => {
+  it('preserves an event and its cancelled booking history', async () => {
     const event = await newEvent();
     const user = await newUser();
     const booking = await bookings.createWithSeatDecrement({
@@ -156,10 +156,10 @@ describe('PrismaEventRepository', () => {
     });
     await bookings.cancelAndRestoreSeats(booking!.id, new Date());
 
-    expect(await events.deleteUnlessBooked(event.id)).toBe(true);
+    expect(await events.deleteUnlessBooked(event.id)).toBe(false);
 
-    expect(await events.findById(event.id)).toBeNull();
-    expect(await bookings.findById(booking!.id)).toBeNull();
+    expect(await events.findById(event.id)).not.toBeNull();
+    expect(await bookings.findById(booking!.id)).toMatchObject({ status: 'CANCELLED' });
   });
 
   it('finds an event by its code', async () => {

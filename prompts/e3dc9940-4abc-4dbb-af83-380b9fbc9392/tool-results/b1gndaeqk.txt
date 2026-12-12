@@ -1,0 +1,777 @@
+=== auth/passwordHasher.ts
+     1	import bcrypt from 'bcryptjs';
+     2	
+     3	export interface PasswordHasher {
+     4	  hash(password: string): Promise<string>;
+     5	  verify(password: string, hash: string): Promise<boolean>;
+     6	}
+     7	
+     8	const COST = 10;
+     9	
+    10	export class BcryptPasswordHasher implements PasswordHasher {
+    11	  hash(password: string): Promise<string> {
+    12	    return bcrypt.hash(password, COST);
+    13	  }
+    14	
+    15	  verify(password: string, hash: string): Promise<boolean> {
+    16	    return bcrypt.compare(password, hash);
+    17	  }
+    18	}
+=== auth/tokenService.ts
+     1	import jwt from 'jsonwebtoken';
+     2	import { UnauthorizedError } from '../domain/errors';
+     3	import { Role, ROLES } from '../domain/types';
+     4	
+     5	export interface TokenPayload {
+     6	  sub: string;
+     7	  role: Role;
+     8	}
+     9	
+    10	export interface TokenService {
+    11	  sign(payload: TokenPayload): string;
+    12	  /** Throws UnauthorizedError for any token that is missing, malformed, forged or expired. */
+    13	  verify(token: string): TokenPayload;
+    14	}
+    15	
+    16	export class JwtTokenService implements TokenService {
+    17	  constructor(
+    18	    private readonly secret: string,
+    19	    private readonly expiresIn: jwt.SignOptions['expiresIn'] = '1d',
+    20	  ) {}
+    21	
+    22	  sign(payload: TokenPayload): string {
+    23	    return jwt.sign({ role: payload.role }, this.secret, {
+    24	      subject: payload.sub,
+    25	      expiresIn: this.expiresIn,
+    26	      algorithm: 'HS256',
+    27	    });
+    28	  }
+    29	
+    30	  verify(token: string): TokenPayload {
+    31	    try {
+    32	      const decoded = jwt.verify(token, this.secret, { algorithms: ['HS256'] });
+    33	      if (typeof decoded === 'string' || !decoded.sub || !ROLES.includes(decoded.role)) {
+    34	        throw new Error('unexpected token payload');
+    35	      }
+    36	      return { sub: decoded.sub, role: decoded.role };
+    37	    } catch {
+    38	      throw new UnauthorizedError('Invalid or expired token');
+    39	    }
+    40	  }
+    41	}
+=== services/authService.ts
+     1	import { PasswordHasher } from '../auth/passwordHasher';
+     2	import { TokenService } from '../auth/tokenService';
+     3	import { ConflictError, UnauthorizedError } from '../domain/errors';
+     4	import { UserRecord } from '../domain/types';
+     5	import { UserRepository } from '../repositories/types';
+     6	
+     7	export interface RegisterInput {
+     8	  name: string;
+     9	  email: string;
+    10	  password: string;
+    11	}
+    12	
+    13	export interface LoginInput {
+    14	  email: string;
+    15	  password: string;
+    16	}
+    17	
+    18	export interface AuthResult {
+    19	  token: string;
+    20	  user: UserRecord;
+    21	}
+    22	
+    23	export class AuthService {
+    24	  constructor(
+    25	    private readonly users: UserRepository,
+    26	    private readonly hasher: PasswordHasher,
+    27	    private readonly tokens: TokenService,
+    28	  ) {}
+    29	
+    30	  /** Creates a regular user. Admin accounts only come from the seed script. */
+    31	  async register(input: RegisterInput): Promise<AuthResult> {
+    32	    const email = normaliseEmail(input.email);
+    33	    if (await this.users.findByEmail(email)) {
+    34	      throw new ConflictError('An account with this email already exists');
+    35	    }
+    36	    const user = await this.users.create({
+    37	      name: input.name.trim(),
+    38	      email,
+    39	      passwordHash: await this.hasher.hash(input.password),
+    40	      role: 'USER',
+    41	    });
+    42	    return this.issueToken(user);
+    43	  }
+    44	
+    45	  async login(input: LoginInput): Promise<AuthResult> {
+    46	    const user = await this.users.findByEmail(normaliseEmail(input.email));
+    47	    // Same message either way, so the API never reveals which emails are registered.
+    48	    if (!user || !(await this.hasher.verify(input.password, user.passwordHash))) {
+    49	      throw new UnauthorizedError('Invalid email or password');
+    50	    }
+    51	    return this.issueToken(user);
+    52	  }
+    53	
+    54	  private issueToken(user: UserRecord): AuthResult {
+    55	    return { token: this.tokens.sign({ sub: user.id, role: user.role }), user };
+    56	  }
+    57	}
+    58	
+    59	function normaliseEmail(email: string): string {
+    60	  return email.trim().toLowerCase();
+    61	}
+=== services/bookingService.ts
+     1	import { Clock } from '../domain/clock';
+     2	import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../domain/errors';
+     3	import { EventRecord } from '../domain/types';
+     4	import { BookingRepository, BookingWithEvent, EventRepository } from '../repositories/types';
+     5	
+     6	export class BookingService {
+     7	  constructor(
+     8	    private readonly events: EventRepository,
+     9	    private readonly bookings: BookingRepository,
+    10	    private readonly clock: Clock,
+    11	  ) {}
+    12	
+    13	  /**
+    14	   * Books tickets for a user. Rules are checked in this order:
+    15	   * valid ticket count → event exists → event not started → enough seats.
+    16	   */
+    17	  async book(userId: string, eventId: string, tickets: number): Promise<BookingWithEvent> {
+    18	    if (!Number.isInteger(tickets) || tickets < 1) {
+    19	      throw new ValidationError('Tickets must be a whole number of at least 1');
+    20	    }
+    21	    const event = await this.getExistingEvent(eventId);
+    22	    const now = this.clock.now();
+    23	    this.ensureNotStarted(event, now);
+    24	    if (tickets > event.seatsAvailable) throw notEnoughSeats(event.seatsAvailable);
+    25	
+    26	    const booking = await this.bookings.createWithSeatDecrement({
+    27	      userId,
+    28	      eventId,
+    29	      tickets,
+    30	      totalPriceCents: event.priceCents * tickets,
+    31	      bookedAt: now,
+    32	    });
+    33	    // Someone else may have taken the seats between our read and the atomic update.
+    34	    if (!booking) throw notEnoughSeats((await this.getExistingEvent(eventId)).seatsAvailable);
+    35	    return { ...booking, event: { ...event, seatsAvailable: event.seatsAvailable - tickets } };
+    36	  }
+    37	
+    38	  /** Newest first, each with its event. */
+    39	  listMine(userId: string): Promise<BookingWithEvent[]> {
+    40	    return this.bookings.findByUserWithEvent(userId);
+    41	  }
+    42	
+    43	  /**
+    44	   * Cancels a booking and returns its tickets to the event. Checked in order:
+    45	   * booking exists → caller owns it → not already cancelled → event not started.
+    46	   */
+    47	  async cancel(userId: string, bookingId: string): Promise<BookingWithEvent> {
+    48	    const booking = await this.bookings.findById(bookingId);
+    49	    if (!booking) throw new NotFoundError('Booking not found');
+    50	    if (booking.userId !== userId) throw new ForbiddenError('You can only cancel your own bookings');
+    51	    if (booking.status === 'CANCELLED') throw alreadyCancelled();
+    52	
+    53	    const now = this.clock.now();
+    54	    const event = await this.getExistingEvent(booking.eventId);
+    55	    this.ensureNotStarted(event, now);
+    56	    // A parallel cancel of the same booking may have won the race; the repository reports that as null.
+    57	    const cancelled = await this.bookings.cancelAndRestoreSeats(bookingId, now);
+    58	    if (!cancelled) throw alreadyCancelled();
+    59	    return { ...cancelled, event: { ...event, seatsAvailable: event.seatsAvailable + cancelled.tickets } };
+    60	  }
+    61	
+    62	  private async getExistingEvent(eventId: string): Promise<EventRecord> {
+    63	    const event = await this.events.findById(eventId);
+    64	    if (!event) throw new NotFoundError('Event not found');
+    65	    return event;
+    66	  }
+    67	
+    68	  private ensureNotStarted(event: EventRecord, now: Date): void {
+    69	    if (event.startsAt <= now) throw new ValidationError('Event has already started');
+    70	  }
+    71	}
+    72	
+    73	function alreadyCancelled(): ConflictError {
+    74	  return new ConflictError('Booking is already cancelled');
+    75	}
+    76	
+    77	function notEnoughSeats(seatsAvailable: number): ValidationError {
+    78	  return new ValidationError(`Only ${seatsAvailable} ${seatsAvailable === 1 ? 'seat' : 'seats'} available`);
+    79	}
+=== services/eventService.ts
+     1	import { Clock } from '../domain/clock';
+     2	import { ConflictError, NotFoundError } from '../domain/errors';
+     3	import { istDayEnd, istDayStart } from '../domain/istDateRange';
+     4	import { toCents } from '../domain/money';
+     5	import { Category, EventRecord } from '../domain/types';
+     6	import { BookingRepository, EventChanges, EventRepository, EventSearchCriteria } from '../repositories/types';
+     7	
+     8	/** Event details as an admin enters them (price in currency units, e.g. 19.99). */
+     9	export interface EventInput {
+    10	  code: string;
+    11	  name: string;
+    12	  venue: string;
+    13	  category: Category;
+    14	  startsAt: Date;
+    15	  price: number;
+    16	  seatsAvailable: number;
+    17	}
+    18	
+    19	/** Search filters as the API receives them. Dates are YYYY-MM-DD days in India time. */
+    20	export interface EventSearchQuery {
+    21	  name?: string;
+    22	  venue?: string;
+    23	  category?: Category;
+    24	  from?: string;
+    25	  to?: string;
+    26	  minPrice?: number;
+    27	  maxPrice?: number;
+    28	}
+    29	
+    30	/** Seats are not editable here; they change only through add-seats, bookings and cancellations. */
+    31	export type EventUpdate = Partial<Omit<EventInput, 'seatsAvailable'>>;
+    32	
+    33	export class EventService {
+    34	  constructor(
+    35	    private readonly events: EventRepository,
+    36	    private readonly bookings: BookingRepository,
+    37	    private readonly clock: Clock,
+    38	  ) {}
+    39	
+    40	  async create(input: EventInput): Promise<EventRecord> {
+    41	    const { price, ...details } = input;
+    42	    const priceCents = toCents(price);
+    43	    await this.ensureCodeIsFree(input.code);
+    44	    return this.events.create({ ...details, priceCents });
+    45	  }
+    46	
+    47	  async update(id: string, input: EventUpdate): Promise<EventRecord> {
+    48	    const { price, ...details } = input;
+    49	    const changes: EventChanges = { ...details };
+    50	    if (price !== undefined) changes.priceCents = toCents(price);
+    51	
+    52	    await this.getExisting(id);
+    53	    if (input.code !== undefined) await this.ensureCodeIsFree(input.code, id);
+    54	    return this.events.update(id, changes);
+    55	  }
+    56	
+    57	  async delete(id: string): Promise<void> {
+    58	    await this.getExisting(id);
+    59	    if ((await this.bookings.countConfirmedForEvent(id)) > 0) {
+    60	      throw new ConflictError('Cannot delete an event with confirmed bookings');
+    61	    }
+    62	    await this.events.delete(id);
+    63	  }
+    64	
+    65	  listUpcoming(): Promise<EventRecord[]> {
+    66	    return this.search({});
+    67	  }
+    68	
+    69	  /** Without an explicit `from` date, only events that have not started yet are returned. */
+    70	  async search(query: EventSearchQuery): Promise<EventRecord[]> {
+    71	    const criteria: EventSearchCriteria = {
+    72	      name: query.name,
+    73	      venue: query.venue,
+    74	      category: query.category,
+    75	      from: query.from ? istDayStart(query.from) : undefined,
+    76	      to: query.to ? istDayEnd(query.to) : undefined,
+    77	      minPriceCents: query.minPrice === undefined ? undefined : toCents(query.minPrice),
+    78	      maxPriceCents: query.maxPrice === undefined ? undefined : toCents(query.maxPrice),
+    79	    };
+    80	    if (query.from) return this.events.search(criteria);
+    81	
+    82	    const now = this.clock.now();
+    83	    const events = await this.events.search({ ...criteria, from: now });
+    84	    return events.filter((event) => event.startsAt > now);
+    85	  }
+    86	
+    87	  async addSeats(id: string, seats: number): Promise<EventRecord> {
+    88	    await this.getExisting(id);
+    89	    return this.events.addSeats(id, seats);
+    90	  }
+    91	
+    92	  private async getExisting(id: string): Promise<EventRecord> {
+    93	    const event = await this.events.findById(id);
+    94	    if (!event) throw new NotFoundError('Event not found');
+    95	    return event;
+    96	  }
+    97	
+    98	  /** A code is free if no event uses it, or only the event being updated does. */
+    99	  private async ensureCodeIsFree(code: string, exceptEventId?: string): Promise<void> {
+   100	    const holder = await this.events.findByCode(code);
+   101	    if (holder && holder.id !== exceptEventId) {
+   102	      throw new ConflictError(`Event code '${code}' already exists`);
+   103	    }
+   104	  }
+   105	}
+=== repositories/types.ts
+     1	import { BookingRecord, Category, EventRecord, Role, UserRecord } from '../domain/types';
+     2	
+     3	/*
+     4	 * Repository interfaces are what the services depend on (Dependency Inversion).
+     5	 * Prisma implementations live in ./prisma; unit tests use in-memory fakes.
+     6	 */
+     7	
+     8	export interface NewUser {
+     9	  name: string;
+    10	  email: string;
+    11	  passwordHash: string;
+    12	  role: Role;
+    13	}
+    14	
+    15	export interface UserRepository {
+    16	  findByEmail(email: string): Promise<UserRecord | null>;
+    17	  findById(id: string): Promise<UserRecord | null>;
+    18	  create(data: NewUser): Promise<UserRecord>;
+    19	}
+    20	
+    21	export type NewEvent = Omit<EventRecord, 'id' | 'createdAt' | 'updatedAt'>;
+    22	
+    23	/** Seats are deliberately absent: they only change via add-seats, bookings and cancellations. */
+    24	export type EventChanges = Partial<Omit<NewEvent, 'seatsAvailable'>>;
+    25	
+    26	export interface EventSearchCriteria {
+    27	  name?: string;
+    28	  venue?: string;
+    29	  category?: Category;
+    30	  /** Inclusive lower bound on startsAt. */
+    31	  from?: Date;
+    32	  /** Inclusive upper bound on startsAt. */
+    33	  to?: Date;
+    34	  minPriceCents?: number;
+    35	  maxPriceCents?: number;
+    36	}
+    37	
+    38	export interface EventRepository {
+    39	  create(data: NewEvent): Promise<EventRecord>;
+    40	  findById(id: string): Promise<EventRecord | null>;
+    41	  findByCode(code: string): Promise<EventRecord | null>;
+    42	  update(id: string, changes: EventChanges): Promise<EventRecord>;
+    43	  /** Also removes the event's bookings (callers ensure none are confirmed). */
+    44	  delete(id: string): Promise<void>;
+    45	  /** Results are ordered by startsAt, earliest first. */
+    46	  search(criteria: EventSearchCriteria): Promise<EventRecord[]>;
+    47	  addSeats(id: string, seats: number): Promise<EventRecord>;
+    48	}
+    49	
+    50	export interface NewBooking {
+    51	  userId: string;
+    52	  eventId: string;
+    53	  tickets: number;
+    54	  totalPriceCents: number;
+    55	  bookedAt: Date;
+    56	}
+    57	
+    58	export type BookingWithEvent = BookingRecord & { event: EventRecord };
+    59	
+    60	export interface BookingRepository {
+    61	  /**
+    62	   * Atomically takes `tickets` seats from the event and records the booking.
+    63	   * Returns null, changing nothing, when fewer seats remain than requested.
+    64	   */
+    65	  createWithSeatDecrement(data: NewBooking): Promise<BookingRecord | null>;
+    66	  findById(id: string): Promise<BookingRecord | null>;
+    67	  /** Newest booking first. */
+    68	  findByUserWithEvent(userId: string): Promise<BookingWithEvent[]>;
+    69	  /**
+    70	   * Atomically marks a CONFIRMED booking cancelled and returns its tickets to the event.
+    71	   * Returns null, changing nothing, if the booking was already cancelled.
+    72	   */
+    73	  cancelAndRestoreSeats(id: string, cancelledAt: Date): Promise<BookingRecord | null>;
+    74	  countConfirmedForEvent(eventId: string): Promise<number>;
+    75	}
+=== repositories/prisma/bookingRepository.ts
+     1	import { PrismaClient } from '@prisma/client';
+     2	import { BookingRecord } from '../../domain/types';
+     3	import { BookingRepository, BookingWithEvent, NewBooking } from '../types';
+     4	import { toBookingRecord, toEventRecord } from './mappers';
+     5	
+     6	export class PrismaBookingRepository implements BookingRepository {
+     7	  constructor(private readonly prisma: PrismaClient) {}
+     8	
+     9	  async createWithSeatDecrement(data: NewBooking): Promise<BookingRecord | null> {
+    10	    return this.prisma.$transaction(async (tx) => {
+    11	      // The seat check and the decrement are one conditional UPDATE, so two
+    12	      // concurrent bookings can never both take the last seats.
+    13	      const { count } = await tx.event.updateMany({
+    14	        where: { id: data.eventId, seatsAvailable: { gte: data.tickets } },
+    15	        data: { seatsAvailable: { decrement: data.tickets } },
+    16	      });
+    17	      if (count === 0) return null;
+    18	      return toBookingRecord(await tx.booking.create({ data: { ...data, status: 'CONFIRMED' } }));
+    19	    });
+    20	  }
+    21	
+    22	  async findById(id: string): Promise<BookingRecord | null> {
+    23	    const row = await this.prisma.booking.findUnique({ where: { id } });
+    24	    return row && toBookingRecord(row);
+    25	  }
+    26	
+    27	  async findByUserWithEvent(userId: string): Promise<BookingWithEvent[]> {
+    28	    const rows = await this.prisma.booking.findMany({
+    29	      where: { userId },
+    30	      include: { event: true },
+    31	      orderBy: { bookedAt: 'desc' },
+    32	    });
+    33	    return rows.map(({ event, ...booking }) => ({ ...toBookingRecord(booking), event: toEventRecord(event) }));
+    34	  }
+    35	
+    36	  async cancelAndRestoreSeats(id: string, cancelledAt: Date): Promise<BookingRecord | null> {
+    37	    return this.prisma.$transaction(async (tx) => {
+    38	      // Only a CONFIRMED booking flips, so a second, simultaneous cancel changes nothing.
+    39	      const { count } = await tx.booking.updateMany({
+    40	        where: { id, status: 'CONFIRMED' },
+    41	        data: { status: 'CANCELLED', cancelledAt },
+    42	      });
+    43	      if (count === 0) return null;
+    44	      const booking = await tx.booking.findUniqueOrThrow({ where: { id } });
+    45	      await tx.event.update({
+    46	        where: { id: booking.eventId },
+    47	        data: { seatsAvailable: { increment: booking.tickets } },
+    48	      });
+    49	      return toBookingRecord(booking);
+    50	    });
+    51	  }
+    52	
+    53	  countConfirmedForEvent(eventId: string): Promise<number> {
+    54	    return this.prisma.booking.count({ where: { eventId, status: 'CONFIRMED' } });
+    55	  }
+    56	}
+=== repositories/prisma/eventRepository.ts
+     1	import { Prisma, PrismaClient } from '@prisma/client';
+     2	import { EventRecord } from '../../domain/types';
+     3	import { EventChanges, EventRepository, EventSearchCriteria, NewEvent } from '../types';
+     4	import { toEventRecord } from './mappers';
+     5	
+     6	export class PrismaEventRepository implements EventRepository {
+     7	  constructor(private readonly prisma: PrismaClient) {}
+     8	
+     9	  async create(data: NewEvent): Promise<EventRecord> {
+    10	    return toEventRecord(await this.prisma.event.create({ data }));
+    11	  }
+    12	
+    13	  async findById(id: string): Promise<EventRecord | null> {
+    14	    const row = await this.prisma.event.findUnique({ where: { id } });
+    15	    return row && toEventRecord(row);
+    16	  }
+    17	
+    18	  async findByCode(code: string): Promise<EventRecord | null> {
+    19	    const row = await this.prisma.event.findUnique({ where: { code } });
+    20	    return row && toEventRecord(row);
+    21	  }
+    22	
+    23	  async update(id: string, changes: EventChanges): Promise<EventRecord> {
+    24	    return toEventRecord(await this.prisma.event.update({ where: { id }, data: changes }));
+    25	  }
+    26	
+    27	  async delete(id: string): Promise<void> {
+    28	    // Bookings cascade-delete with the event (see schema.prisma).
+    29	    await this.prisma.event.delete({ where: { id } });
+    30	  }
+    31	
+    32	  async search(criteria: EventSearchCriteria): Promise<EventRecord[]> {
+    33	    const rows = await this.prisma.event.findMany({
+    34	      where: buildSearchFilter(criteria),
+    35	      orderBy: { startsAt: 'asc' },
+    36	    });
+    37	    return rows.map(toEventRecord);
+    38	  }
+    39	
+    40	  async addSeats(id: string, seats: number): Promise<EventRecord> {
+    41	    const row = await this.prisma.event.update({
+    42	      where: { id },
+    43	      data: { seatsAvailable: { increment: seats } },
+    44	    });
+    45	    return toEventRecord(row);
+    46	  }
+    47	}
+    48	
+    49	// SQLite's LIKE (used by Prisma's `contains`) is already case-insensitive for ASCII text.
+    50	function buildSearchFilter(c: EventSearchCriteria): Prisma.EventWhereInput {
+    51	  return {
+    52	    name: c.name ? { contains: c.name } : undefined,
+    53	    venue: c.venue ? { contains: c.venue } : undefined,
+    54	    category: c.category,
+    55	    startsAt: { gte: c.from, lte: c.to },
+    56	    priceCents: { gte: c.minPriceCents, lte: c.maxPriceCents },
+    57	  };
+    58	}
+=== repositories/prisma/mappers.ts
+     1	import type { Booking, Event, User } from '@prisma/client';
+     2	import { BookingRecord, BookingStatus, Category, EventRecord, Role, UserRecord } from '../../domain/types';
+     3	
+     4	// SQLite stores role/category/status as plain strings; validation guarantees
+     5	// only allowed values are ever written, so narrowing them here is safe.
+     6	
+     7	export function toUserRecord(row: User): UserRecord {
+     8	  return { ...row, role: row.role as Role };
+     9	}
+    10	
+    11	export function toEventRecord(row: Event): EventRecord {
+    12	  return { ...row, category: row.category as Category };
+    13	}
+    14	
+    15	export function toBookingRecord(row: Booking): BookingRecord {
+    16	  return { ...row, status: row.status as BookingStatus };
+    17	}
+=== repositories/prisma/userRepository.ts
+     1	import { PrismaClient } from '@prisma/client';
+     2	import { UserRecord } from '../../domain/types';
+     3	import { NewUser, UserRepository } from '../types';
+     4	import { toUserRecord } from './mappers';
+     5	
+     6	export class PrismaUserRepository implements UserRepository {
+     7	  constructor(private readonly prisma: PrismaClient) {}
+     8	
+     9	  async findByEmail(email: string): Promise<UserRecord | null> {
+    10	    const row = await this.prisma.user.findUnique({ where: { email } });
+    11	    return row && toUserRecord(row);
+    12	  }
+    13	
+    14	  async findById(id: string): Promise<UserRecord | null> {
+    15	    const row = await this.prisma.user.findUnique({ where: { id } });
+    16	    return row && toUserRecord(row);
+    17	  }
+    18	
+    19	  async create(data: NewUser): Promise<UserRecord> {
+    20	    return toUserRecord(await this.prisma.user.create({ data }));
+    21	  }
+    22	}
+=== controllers/authController.ts
+     1	import { RequestHandler } from 'express';
+     2	import { presentUser } from '../presenters';
+     3	import { AuthService } from '../services/authService';
+     4	
+     5	export function authController(auth: AuthService) {
+     6	  const register: RequestHandler = async (req, res) => {
+     7	    const { token, user } = await auth.register(req.body);
+     8	    res.status(201).json({ token, user: presentUser(user) });
+     9	  };
+    10	
+    11	  const login: RequestHandler = async (req, res) => {
+    12	    const { token, user } = await auth.login(req.body);
+    13	    res.json({ token, user: presentUser(user) });
+    14	  };
+    15	
+    16	  return { register, login };
+    17	}
+=== controllers/bookingController.ts
+     1	import { RequestHandler } from 'express';
+     2	import { Clock } from '../domain/clock';
+     3	import { currentUser } from '../middleware/authenticate';
+     4	import { presentBooking } from '../presenters';
+     5	import { BookingService } from '../services/bookingService';
+     6	
+     7	type IdParams = { id: string };
+     8	
+     9	export function bookingController(bookings: BookingService, clock: Clock) {
+    10	  const book: RequestHandler<IdParams> = async (req, res) => {
+    11	    const booking = await bookings.book(currentUser(res).id, req.params.id, req.body.tickets);
+    12	    res.status(201).json(presentBooking(booking, clock.now()));
+    13	  };
+    14	
+    15	  const listMine: RequestHandler = async (_req, res) => {
+    16	    const now = clock.now();
+    17	    res.json((await bookings.listMine(currentUser(res).id)).map((booking) => presentBooking(booking, now)));
+    18	  };
+    19	
+    20	  const cancel: RequestHandler<IdParams> = async (req, res) => {
+    21	    const booking = await bookings.cancel(currentUser(res).id, req.params.id);
+    22	    res.json(presentBooking(booking, clock.now()));
+    23	  };
+    24	
+    25	  return { book, listMine, cancel };
+    26	}
+=== controllers/eventController.ts
+     1	import { RequestHandler } from 'express';
+     2	import { presentEvent } from '../presenters';
+     3	import { EventService } from '../services/eventService';
+     4	
+     5	type IdParams = { id: string };
+     6	
+     7	export function eventController(events: EventService) {
+     8	  const list: RequestHandler = async (_req, res) => {
+     9	    res.json((await events.listUpcoming()).map(presentEvent));
+    10	  };
+    11	
+    12	  const search: RequestHandler = async (_req, res) => {
+    13	    res.json((await events.search(res.locals.query)).map(presentEvent));
+    14	  };
+    15	
+    16	  const create: RequestHandler = async (req, res) => {
+    17	    res.status(201).json(presentEvent(await events.create(req.body)));
+    18	  };
+    19	
+    20	  const update: RequestHandler<IdParams> = async (req, res) => {
+    21	    res.json(presentEvent(await events.update(req.params.id, req.body)));
+    22	  };
+    23	
+    24	  const remove: RequestHandler<IdParams> = async (req, res) => {
+    25	    await events.delete(req.params.id);
+    26	    res.status(204).end();
+    27	  };
+    28	
+    29	  const addSeats: RequestHandler<IdParams> = async (req, res) => {
+    30	    res.json(presentEvent(await events.addSeats(req.params.id, req.body.seats)));
+    31	  };
+    32	
+    33	  return { list, search, create, update, remove, addSeats };
+    34	}
+=== routes/authRoutes.ts
+     1	import { Router } from 'express';
+     2	import { authController } from '../controllers/authController';
+     3	import { validate } from '../middleware/validate';
+     4	import { AuthService } from '../services/authService';
+     5	import { loginSchema, registerSchema } from '../validation/schemas';
+     6	
+     7	export function authRoutes(auth: AuthService): Router {
+     8	  const controller = authController(auth);
+     9	  return Router()
+    10	    .post('/register', validate(registerSchema), controller.register)
+    11	    .post('/login', validate(loginSchema), controller.login);
+    12	}
+=== routes/bookingRoutes.ts
+     1	import { Router } from 'express';
+     2	import { bookingController } from '../controllers/bookingController';
+     3	import { Clock } from '../domain/clock';
+     4	import { BookingService } from '../services/bookingService';
+     5	
+     6	/** Mounted behind `authenticate`. Booking itself lives at POST /api/events/:id/book. */
+     7	export function bookingRoutes(bookings: BookingService, clock: Clock): Router {
+     8	  const controller = bookingController(bookings, clock);
+     9	  return Router()
+    10	    .get('/me', controller.listMine)
+    11	    .post('/:id/cancel', controller.cancel);
+    12	}
+=== routes/eventRoutes.ts
+     1	import { Router } from 'express';
+     2	import { bookingController } from '../controllers/bookingController';
+     3	import { eventController } from '../controllers/eventController';
+     4	import { Clock } from '../domain/clock';
+     5	import { requireAdmin } from '../middleware/requireAdmin';
+     6	import { validate } from '../middleware/validate';
+     7	import { BookingService } from '../services/bookingService';
+     8	import { EventService } from '../services/eventService';
+     9	import { addSeatsSchema, bookTicketsSchema, createEventSchema, searchEventsSchema, updateEventSchema } from '../validation/schemas';
+    10	
+    11	/** Mounted behind `authenticate`, so every route here needs a logged-in user. */
+    12	export function eventRoutes(events: EventService, bookings: BookingService, clock: Clock): Router {
+    13	  const controller = eventController(events);
+    14	  const booking = bookingController(bookings, clock);
+    15	  return Router()
+    16	    .get('/', controller.list)
+    17	    .get('/search', validate(searchEventsSchema, 'query'), controller.search)
+    18	    .post('/', requireAdmin, validate(createEventSchema), controller.create)
+    19	    .put('/:id', requireAdmin, validate(updateEventSchema), controller.update)
+    20	    .delete('/:id', requireAdmin, controller.remove)
+    21	    .post('/:id/add-seats', requireAdmin, validate(addSeatsSchema), controller.addSeats)
+    22	    .post('/:id/book', validate(bookTicketsSchema), booking.book);
+    23	}
+     1	// SQLite has no native enums, so role/category/status are strings.
+     2	// Allowed values are enforced by zod validation and TypeScript unions (src/domain/types.ts).
+     3	
+     4	generator client {
+     5	  provider = "prisma-client-js"
+     6	}
+     7	
+     8	datasource db {
+     9	  provider = "sqlite"
+    10	  url      = env("DATABASE_URL")
+    11	}
+    12	
+    13	model User {
+    14	  id           String    @id @default(uuid())
+    15	  name         String
+    16	  email        String    @unique
+    17	  passwordHash String
+    18	  role         String    @default("USER")
+    19	  createdAt    DateTime  @default(now())
+    20	  bookings     Booking[]
+    21	}
+    22	
+    23	model Event {
+    24	  id             String    @id @default(uuid())
+    25	  code           String    @unique
+    26	  name           String
+    27	  venue          String
+    28	  category       String
+    29	  startsAt       DateTime
+    30	  priceCents     Int
+    31	  seatsAvailable Int
+    32	  createdAt      DateTime  @default(now())
+    33	  updatedAt      DateTime  @updatedAt
+    34	  bookings       Booking[]
+    35	
+    36	  @@index([startsAt])
+    37	}
+    38	
+    39	model Booking {
+    40	  id              String    @id @default(uuid())
+    41	  userId          String
+    42	  eventId         String
+    43	  tickets         Int
+    44	  totalPriceCents Int
+    45	  bookedAt        DateTime
+    46	  status          String    @default("CONFIRMED")
+    47	  cancelledAt     DateTime?
+    48	  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+    49	  event           Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+    50	
+    51	  @@index([userId])
+    52	  @@index([eventId])
+    53	}
+    54	-- CreateTable
+    55	CREATE TABLE "User" (
+    56	    "id" TEXT NOT NULL PRIMARY KEY,
+    57	    "name" TEXT NOT NULL,
+    58	    "email" TEXT NOT NULL,
+    59	    "passwordHash" TEXT NOT NULL,
+    60	    "role" TEXT NOT NULL DEFAULT 'USER',
+    61	    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    62	);
+    63	
+    64	-- CreateTable
+    65	CREATE TABLE "Event" (
+    66	    "id" TEXT NOT NULL PRIMARY KEY,
+    67	    "code" TEXT NOT NULL,
+    68	    "name" TEXT NOT NULL,
+    69	    "venue" TEXT NOT NULL,
+    70	    "category" TEXT NOT NULL,
+    71	    "startsAt" DATETIME NOT NULL,
+    72	    "priceCents" INTEGER NOT NULL,
+    73	    "seatsAvailable" INTEGER NOT NULL,
+    74	    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    75	    "updatedAt" DATETIME NOT NULL
+    76	);
+    77	
+    78	-- CreateTable
+    79	CREATE TABLE "Booking" (
+    80	    "id" TEXT NOT NULL PRIMARY KEY,
+    81	    "userId" TEXT NOT NULL,
+    82	    "eventId" TEXT NOT NULL,
+    83	    "tickets" INTEGER NOT NULL,
+    84	    "totalPriceCents" INTEGER NOT NULL,
+    85	    "bookedAt" DATETIME NOT NULL,
+    86	    "status" TEXT NOT NULL DEFAULT 'CONFIRMED',
+    87	    "cancelledAt" DATETIME,
+    88	    CONSTRAINT "Booking_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    89	    CONSTRAINT "Booking_eventId_fkey" FOREIGN KEY ("eventId") REFERENCES "Event" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+    90	);
+    91	
+    92	-- CreateIndex
+    93	CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
+    94	
+    95	-- CreateIndex
+    96	CREATE UNIQUE INDEX "Event_code_key" ON "Event"("code");
+    97	
+    98	-- CreateIndex
+    99	CREATE INDEX "Event_startsAt_idx" ON "Event"("startsAt");
+   100	
+   101	-- CreateIndex
+   102	CREATE INDEX "Booking_userId_idx" ON "Booking"("userId");
+   103	
+   104	-- CreateIndex
+   105	CREATE INDEX "Booking_eventId_idx" ON "Booking"("eventId");
