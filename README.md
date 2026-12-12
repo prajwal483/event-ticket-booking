@@ -4,6 +4,8 @@ A full-stack event ticket booking app built test-first for the Incubyte Software
 assessment. Users register, browse and search upcoming events, book tickets and cancel their
 bookings. Admins create, edit and delete events and add seats.
 
+[Live demo](https://event-ticket-booking-sigma-two.vercel.app) · [API health](https://event-ticket-booking-api-two.vercel.app/api/health)
+
 | | |
 |---|---|
 | **Backend** | Node 20 · TypeScript · Express 5 · Prisma 6 · PostgreSQL · zod · JWT · bcrypt |
