@@ -29,7 +29,7 @@ export function ConfirmDialog({ title, message, confirmLabel, onConfirm, onClose
 
   return (
     <Modal title={title} onClose={onClose}>
-      <p className="mb-4 text-sm text-slate-600">{message}</p>
+      <p className="mb-4 text-sm text-muted">{message}</p>
       <ErrorBanner message={error} />
       <div className="mt-6 flex justify-end gap-3">
         <Button variant="secondary" onClick={onClose}>

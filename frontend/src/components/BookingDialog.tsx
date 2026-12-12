@@ -28,18 +28,18 @@ export function BookingDialog({ event, onConfirm, onClose }: Props) {
     }
   }
 
-  const stepperButton = 'h-10 w-10 rounded-full text-lg font-bold ring-1 ring-slate-300 hover:bg-slate-100 disabled:opacity-40'
+  const stepperButton = 'stepper-button'
 
   return (
     <Modal title={`Book tickets · ${event.name}`} onClose={onClose}>
-      <p className="text-sm text-slate-500">
+      <p className="text-sm text-muted">
         {event.venue} · {formatDateTime(event.startsAt)}
       </p>
 
-      <div className="my-6 flex items-center justify-between rounded-xl bg-slate-50 p-4">
+      <div className="booking-quantity">
         <div>
-          <p className="text-sm font-medium text-slate-700">Tickets</p>
-          <p className="text-xs text-slate-500">
+          <p className="text-sm font-medium text-ink">Tickets</p>
+          <p className="text-xs text-muted">
             {formatPrice(event.price)} each · {max} available
           </p>
         </div>
@@ -57,8 +57,8 @@ export function BookingDialog({ event, onConfirm, onClose }: Props) {
       </div>
 
       <div className="mb-4 flex items-center justify-between">
-        <span className="text-sm text-slate-600">Total</span>
-        <span className="text-2xl font-bold text-slate-900">{formatPrice(totalPrice(event.price, tickets))}</span>
+        <span className="text-sm text-muted">Total</span>
+        <span className="text-2xl font-bold text-ink">{formatPrice(totalPrice(event.price, tickets))}</span>
       </div>
 
       <ErrorBanner message={error} />

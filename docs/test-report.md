@@ -20,7 +20,7 @@ Verified on 12 December 2026 in the current Windows checkout. This report summar
 | Suite | Statements | Branches | Functions | Lines |
 | --- | --- | --- | --- | --- |
 | Backend | 98.17% | 92.03% | 100% | 98.48% |
-| Frontend | 85.95% | 83.12% | 80.74% | 88.01% |
+| Frontend | 85.59% | 80.47% | 80% | 87.3% |
 
 Backend integration tests use a real, separate PostgreSQL 15 test database. Frontend tests use React Testing Library with mocked network responses. Coverage includes all configured source files.
 
@@ -39,3 +39,9 @@ The backend was verified using local PostgreSQL 15 on port 55432 with `TEST_DATA
 Running both apps' suites concurrently on this Windows machine caused frontend user-event timeouts under CPU load. The frontend was rerun with `npm test -- --maxWorkers=2`: all 34 tests passed, followed by a successful build and lint. Existing React lint warnings remain.
 
 The fresh PostgreSQL development database also accepted the migration and seed successfully. The Neon schema migration and demo seed completed successfully. A local Express runtime connected to Neon passed health, admin login, seven-upcoming-event listing, and case-insensitive search smoke checks. This verifies the database connection, not a public Vercel deployment. No integration tests were run against Neon.
+
+## After hours frontend redesign
+
+Fresh `npm run test:coverage -- --maxWorkers=2` passed all 34 tests after the redesign. Build passed and lint exited 0 with the same six React warnings. The backend code was unchanged by this visual redesign; the PostgreSQL results above are from the prior migration verification.
+
+Actual browser checks covered login/register, event discovery, booking and cancellation, booking status, admin table and event form. Responsive checks used 320px, 375px, 701px and 1440px viewports. At 320px, document scroll width and client width both measured 305px; at 375px, both measured 360px. A temporary local event with a 200-character unbroken name, 200-character venue and 50-character code also stayed within the phone viewport, and was removed after inspection. Booking and cancellation restored the local event's seat count from 120 to 119 to 120. Original booking/business tests were retained; no tests of cosmetic class strings were added.

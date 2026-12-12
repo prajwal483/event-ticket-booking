@@ -11,7 +11,7 @@ bookings. Admins create, edit and delete events and add seats.
 | **Tests** | Jest + supertest (154 tests) · Vitest + React Testing Library (34 tests) |
 | **CI** | GitHub Actions: build, lint, test and coverage for both apps on every push |
 
-![Events dashboard](docs/screenshots/01-dashboard.jpg)
+![Events dashboard](docs/screenshots/after-hours-dashboard.jpg)
 
 ---
 
@@ -189,7 +189,7 @@ the code needed tidying.
 | Suite | Tests | Line coverage |
 |---|---|---|
 | Backend: unit (services, domain) + integration (HTTP + PostgreSQL) | **154** | **98%** overall · 100% services · 100% domain |
-| Frontend: components and pages | **34** | **88%** (every source file counted) |
+| Frontend: components and pages | **34** | **87%** (every source file counted) |
 
 📄 **Latest verification and coverage summary:** [docs/test-report.md](docs/test-report.md)
 
@@ -200,11 +200,19 @@ the code needed tidying.
 | | |
 |---|---|
 | **Browse and search events.** Sold-out and started events can't be booked. | **Choose tickets.** The total updates live. |
-| ![Dashboard](docs/screenshots/01-dashboard.jpg) | ![Booking dialog](docs/screenshots/02-booking-dialog.jpg) |
+| ![Dashboard](docs/screenshots/after-hours-dashboard.jpg) | ![Booking dialog](docs/screenshots/after-hours-booking.jpg) |
 | **My bookings.** Cancel while the event hasn't started. | **Admin.** Create, edit, add seats, delete. |
-| ![My bookings](docs/screenshots/03-my-bookings.jpg) | ![Admin](docs/screenshots/04-admin.jpg) |
+| ![My bookings](docs/screenshots/after-hours-bookings.jpg) | ![Admin](docs/screenshots/after-hours-admin.jpg) |
 
 ---
+
+### Phone layouts
+
+The After hours redesign uses responsive layouts, 44px controls, and 16px mobile form inputs. The admin table scrolls inside its own container on small screens. Browser checks covered 320px and 375px phones, the 701px tablet boundary, and 1440px desktop; phone booking and cancellation were exercised against the local API.
+
+| Sign in on a phone | Booking on a phone |
+| --- | --- |
+| ![Phone login](docs/screenshots/after-hours-mobile-login.jpg) | ![Phone booking](docs/screenshots/after-hours-mobile-booking.jpg) |
 
 ## Design decisions
 
@@ -270,6 +278,10 @@ The full design and the plan it was built from are in
 AI helped turn the requirements into a design, implementation steps, tests, and documentation. The development record also shows why generated code needed verification: database test isolation, cancellation races, and numeric limits required investigation and follow-up fixes. Later review identified booking-history retention and time-dependent UI behavior that the original tests missed.
 
 This workflow reinforced the value of running tests and reviewing actual behavior rather than treating generated code or coverage numbers as sufficient evidence. The repository records both test-first work and tests added afterward so that the development process can be assessed accurately.
+
+### Visual redesign
+
+Codex developed three visual studies; I selected After hours and approved the scope. It implemented the shared dark palette, category poster graphics, typography, responsive layouts, and updated screenshots. Existing booking and admin behavior was checked with the frontend suite and local browser interactions. The original Claude history describes the earlier implementation and remains unchanged.
 
 ### Chat history
 

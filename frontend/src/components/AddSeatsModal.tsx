@@ -35,7 +35,7 @@ export function AddSeatsModal({ event, onSubmit, onClose }: Props) {
   return (
     <Modal title={`Add seats · ${event.name}`} onClose={onClose}>
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
-        <p className="text-sm text-slate-500">Currently {event.seatsAvailable} seats available.</p>
+        <p className="text-sm text-muted">Currently {event.seatsAvailable} seats available.</p>
         <ErrorBanner message={error} />
         <TextField label="Seats to add" type="number" min="1" step="1" value={seats} onChange={(e) => setSeats(e.target.value)} />
         <div className="flex justify-end gap-3">

@@ -39,7 +39,7 @@ export function LoginPage() {
           {submitting ? 'Logging in…' : 'Log in'}
         </Button>
       </form>
-      <p className="mt-6 text-center text-sm text-slate-500">
+      <p className="mt-6 text-center text-sm text-muted">
         New here?{' '}
         <Link to="/register" className="font-semibold text-brand-600 hover:underline">
           Create an account

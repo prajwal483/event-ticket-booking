@@ -17,17 +17,32 @@ export function Modal({ title, onClose, children }: Props) {
   }, [onClose])
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={onClose}>
+    <div className="modal-backdrop" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
+        className="modal-panel"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 id={titleId} className="mb-4 text-lg font-semibold text-slate-900">
-          {title}
-        </h2>
+        <div className="modal-top">
+          <div>
+            <p className="eyebrow mb-3 text-brand-500">
+              TICKETLY / YOUR NEXT PLAN
+            </p>
+            <h2 id={titleId} className="modal-title">
+              {title}
+            </h2>
+          </div>
+          <button
+            type="button"
+            className="modal-close"
+            aria-label="Close dialog"
+            onClick={onClose}
+          >
+            ×
+          </button>
+        </div>
         {children}
       </div>
     </div>

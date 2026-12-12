@@ -38,7 +38,9 @@ export function DashboardPage() {
     if (!booking) return
     const result = await bookTickets(booking.id, tickets)
     setBooking(null)
-    toast(`Booked ${tickets} ${tickets === 1 ? 'ticket' : 'tickets'} for ${booking.name} · ${formatPrice(result.totalPrice)}`)
+    toast(
+      `Booked ${tickets} ${tickets === 1 ? 'ticket' : 'tickets'} for ${booking.name} · ${formatPrice(result.totalPrice)}`,
+    )
     await load()
   }
 
@@ -46,10 +48,34 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Hi {user?.name.split(' ')[0]}, what are we seeing next?</h1>
-        <p className="mt-1 text-slate-500">Browse upcoming concerts, conferences, sports and theatre.</p>
-      </div>
+      <section className="discovery-hero">
+        <div>
+          <p className="eyebrow hero-greeting">
+            Hi {user?.name.split(' ')[0]}, what are we seeing next?
+          </p>
+          <h1 className="hero-heading">
+            BE THERE.
+            <br />
+            <span>FEEL EVERYTHING.</span>
+          </h1>
+          <p className="hero-description">
+            Browse upcoming concerts, conferences, sports and theatre.
+          </p>
+        </div>
+        <div className="hero-aside">
+          <p className="eyebrow text-muted">
+            LESS SCROLLING.
+            <br />
+            MORE LIVING.
+            <br />
+            <br />
+            FIND YOUR NEXT PLAN.
+          </p>
+          <span className="orbit-mark" aria-hidden="true">
+            ↗
+          </span>
+        </div>
+      </section>
 
       <SearchBar onSearch={setFilters} />
       <ErrorBanner message={error} />
@@ -57,24 +83,43 @@ export function DashboardPage() {
       {events === null ? (
         <Spinner label="Loading events" />
       ) : events.length === 0 ? (
-        <div className="rounded-2xl border-2 border-dashed border-slate-200 py-16 text-center text-slate-500">
-          {searching ? 'No events match those filters.' : 'No upcoming events yet. Check back soon!'}
+        <div className="empty-state">
+          {searching
+            ? 'No events match those filters.'
+            : 'No upcoming events yet. Check back soon!'}
         </div>
       ) : (
         <>
-          <p className="text-sm text-slate-500">
-            {events.length} {events.length === 1 ? 'event' : 'events'}
-            {searching ? ' found' : ' coming up'}
-          </p>
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="calendar-label eyebrow">
+            <p>
+              ON THE CALENDAR /{' '}
+              <strong>
+                {events.length} {events.length === 1 ? 'event' : 'events'}
+                {searching ? ' found' : ' coming up'}
+              </strong>
+            </p>
+            <span>UPCOMING ↓</span>
+          </div>
+          <div className="event-grid">
             {events.map((event) => (
-              <EventCard key={event.id} event={event} now={now} onBook={setBooking} />
+              <EventCard
+                key={event.id}
+                event={event}
+                now={now}
+                onBook={setBooking}
+              />
             ))}
           </div>
         </>
       )}
 
-      {booking && <BookingDialog event={booking} onConfirm={confirmBooking} onClose={() => setBooking(null)} />}
+      {booking && (
+        <BookingDialog
+          event={booking}
+          onConfirm={confirmBooking}
+          onClose={() => setBooking(null)}
+        />
+      )}
     </div>
   )
 }
