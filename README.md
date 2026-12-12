@@ -6,9 +6,9 @@ bookings. Admins create, edit and delete events and add seats.
 
 | | |
 |---|---|
-| **Backend** | Node 20 · TypeScript · Express 5 · Prisma 6 · SQLite · zod · JWT · bcrypt |
+| **Backend** | Node 20 · TypeScript · Express 5 · Prisma 6 · PostgreSQL · zod · JWT · bcrypt |
 | **Frontend** | React 19 · Vite · Tailwind CSS 4 · React Router 7 |
-| **Tests** | Jest + supertest (148 tests) · Vitest + React Testing Library (34 tests) |
+| **Tests** | Jest + supertest (154 tests) · Vitest + React Testing Library (34 tests) |
 | **CI** | GitHub Actions: build, lint, test and coverage for both apps on every push |
 
 ![Events dashboard](docs/screenshots/01-dashboard.jpg)
@@ -30,39 +30,67 @@ bookings. Admins create, edit and delete events and add seats.
 
 ## Running it locally
 
-**Prerequisites:** Node.js 20.19 or newer and npm. Nothing else; the database is a SQLite file.
+**Prerequisites:** Node.js 20.19+ and npm, plus Docker Compose or PostgreSQL 15+.
+
+```bash
+git clone https://github.com/prajwal483/event-ticket-booking.git
+cd event-ticket-booking
+# Creates PostgreSQL development and test databases on localhost:5432.
+docker compose up -d --wait
+```
+
+If using PostgreSQL directly, create separate databases named `ticketly` and `ticketly_test`, and set your local connection credentials accordingly. The Compose example credentials are for local development only. Keep the database volume when restarting; `docker compose down -v` deletes that local PostgreSQL data.
 
 ### 1. Backend (http://localhost:4000)
 
+From the repository root:
+
 ```bash
 cd backend
-npm install
-cp .env.example .env          # then set JWT_SECRET to a long random string
-npx prisma migrate dev        # creates prisma/dev.db and the Prisma client
-npm run seed                  # admin account + 8 sample events
+npm ci
+cp .env.example .env
+# Edit .env: set a long random JWT_SECRET and your database credentials.
+npm run db:generate
+npm run db:migrate
+npm run seed
 npm run dev
 ```
 
-The seed creates an admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env` (defaults:
-`admin@example.com` / `admin12345`, for local use only). Everyone who signs up through the app is a
-regular user; there is deliberately no way to register as an admin.
+On Windows PowerShell, use `Copy-Item .env.example .env` instead of `cp` if needed. `DATABASE_URL` is the application connection and `DIRECT_URL` is the migration connection. They can be identical for local PostgreSQL. The seed creates eight sample events (including one past event) and the admin defined by `ADMIN_EMAIL` / `ADMIN_PASSWORD` (local defaults: `admin@example.com` / `admin12345`). Registration always creates regular users.
 
 ### 2. Frontend (http://localhost:5173)
 
+Open a **second terminal at the repository root**:
+
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-The frontend calls `http://localhost:4000` by default; set `VITE_API_URL` to point it elsewhere.
+The API URL defaults to `http://localhost:4000`. For a different backend, copy `frontend/.env.example` to `frontend/.env`, set `VITE_API_URL`, and restart Vite. Set backend `CORS_ORIGIN` to the frontend's exact origin.
 
 ### 3. Tests
 
+Run these in separate terminals, each starting at the repository root:
+
 ```bash
-cd backend  && npm test               # or npm run test:coverage
-cd frontend && npm test               # or npx vitest run --coverage
+cd backend
+npm test
+# Optional: npm run test:coverage, npm run test:unit (no database needed)
 ```
+
+```bash
+cd frontend
+npm test
+# Optional: npm run test:coverage
+```
+
+Integration tests use `.env.test`, not the development `.env`. For a different local test port or password, supply `TEST_DATABASE_URL` (PowerShell: `$env:TEST_DATABASE_URL='postgresql://postgres:postgres@127.0.0.1:55432/ticketly_test'`). Tests refuse remote database hosts and database names that do not end in `_test` before applying migrations or clearing tables. Suites run serially because they share test tables.
+
+### 4. Free deployment
+
+See [Neon + Vercel deployment](docs/deployment.md). Deployment requires your hosting accounts and private environment variables; this repository contains the configuration, not credentials.
 
 ---
 
@@ -84,7 +112,7 @@ backend/src
 - **Services depend on interfaces, not Prisma.** `BookingService` receives an `EventRepository`,
   a `BookingRepository` and a `Clock` through its constructor. Unit tests pass in-memory fakes and a
   fixed clock, so every business rule is tested in milliseconds with no database. Integration tests
-  run the real app against a real SQLite file.
+  run the real app against a real PostgreSQL database.
 - **Numbers always fit.** Prices are capped at ₹1 lakh, seats at 100,000 per event and a single
   booking at ₹2 crore, so a typo gets a clear 400 instead of overflowing the database's integers.
 - **Seats can never oversell.** Booking runs one conditional `UPDATE … WHERE seatsAvailable >= tickets`
@@ -160,7 +188,7 @@ the code needed tidying.
 
 | Suite | Tests | Line coverage |
 |---|---|---|
-| Backend: unit (services, domain) + integration (HTTP + SQLite) | **148** | **98%** overall · 100% services · 100% domain |
+| Backend: unit (services, domain) + integration (HTTP + PostgreSQL) | **154** | **98%** overall · 100% services · 100% domain |
 | Frontend: components and pages | **34** | **88%** (every source file counted) |
 
 📄 **Latest verification and coverage summary:** [docs/test-report.md](docs/test-report.md)
@@ -186,8 +214,8 @@ The full design and the plan it was built from are in
 
 - **Express with hand-built layers, not NestJS.** The structure is the point of this exercise, so it's
   explicit rather than hidden behind decorators. `container.ts` is the whole dependency graph in 30 lines.
-- **SQLite via Prisma.** It's a real database that needs no installation for a reviewer to run.
-  Integration tests use their own `test.db`, rebuilt from migrations on every run.
+- **PostgreSQL via Prisma.** Docker Compose provides local development and test databases.
+  Integration tests use their own `ticketly_test` PostgreSQL database, with migrations applied before each run.
 - **Rules live in services; atomicity lives in repositories.** Services decide *whether* a booking is
   allowed. The repository makes the seat change and the booking happen together or not at all.
 - **IST everywhere a human sees a date.** The database stores UTC; search days and the admin form
@@ -229,7 +257,7 @@ The full design and the plan it was built from are in
 ### Where the AI needed correcting or supervising
 
 - **Prisma's AI-safety check.** Prisma refused to let the AI run `migrate reset`. Rather than bypass
-  the check, the test setup now deletes the throwaway `test.db` and runs the non-destructive
+  the check, the original SQLite test setup deleted the throwaway `test.db` and ran the non-destructive
   `migrate deploy`.
 - **An empty file in a commit.** One commit accidentally contained an emptied file, caused by a
   Windows text-encoding error during an automated edit. It was caught, undone locally before anything
@@ -247,3 +275,9 @@ This workflow reinforced the value of running tests and reviewing actual behavio
 
 The full, unedited Claude Code session history is in [`prompts/`](prompts/), exported as the
 `.jsonl` files the tool saves: the main session plus the design-review sub-agent.
+
+## Why we switched from SQLite to PostgreSQL
+
+The original build used SQLite for simple local setup. We switched to PostgreSQL to prepare for free hosting: the free options we evaluated did not provide persistent filesystem storage for the local SQLite file. Vercel hosts the application and Neon provides persistent PostgreSQL within their free-plan limits. SQLite itself can be hosted on a server with persistent disk; the constraint was our chosen free hosting setup.
+
+The migration preserves the API, integer money storage, transactional booking/cancellation, and case-insensitive search. Existing SQLite files are untouched; this setup initializes a fresh PostgreSQL database and seeds demo data, rather than automatically importing local users or bookings. The original SQLite SQL is retained in `docs/database/` for reference, outside the active PostgreSQL migration history. Earlier design documents and the unedited Claude transcripts describe the original SQLite build.

@@ -10,7 +10,7 @@ export { prisma, resetDb } from './db';
 
 const config = loadConfig();
 
-/** The real app, wired to the SQLite test database. */
+/** The real app, wired to the PostgreSQL test database. */
 export function buildTestApp() {
   return createApp(buildDependencies(prisma, config), config);
 }

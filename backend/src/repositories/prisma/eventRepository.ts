@@ -59,11 +59,11 @@ export class PrismaEventRepository implements EventRepository {
   }
 }
 
-// SQLite's LIKE (used by Prisma's `contains`) is already case-insensitive for ASCII text.
+// PostgreSQL requires an explicit insensitive mode for case-insensitive text search.
 function buildSearchFilter(c: EventSearchCriteria): Prisma.EventWhereInput {
   return {
-    name: c.name ? { contains: c.name } : undefined,
-    venue: c.venue ? { contains: c.venue } : undefined,
+    name: c.name ? { contains: c.name, mode: 'insensitive' } : undefined,
+    venue: c.venue ? { contains: c.venue, mode: 'insensitive' } : undefined,
     category: c.category,
     startsAt: { gte: c.from, lte: c.to },
     priceCents: { gte: c.minPriceCents, lte: c.maxPriceCents },

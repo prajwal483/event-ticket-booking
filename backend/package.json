@@ -7,10 +7,12 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/src/server.js",
     "test": "jest --runInBand",
-    "test:unit": "jest tests/unit",
+    "test:unit": "jest --config jest.unit.config.js",
     "test:coverage": "jest --runInBand --coverage",
     "seed": "tsx prisma/seed.ts",
-    "lint": "oxlint src tests prisma"
+    "lint": "oxlint src tests prisma",
+    "db:migrate": "prisma migrate deploy",
+    "db:generate": "prisma generate"
   },
   "keywords": [],
   "author": "",

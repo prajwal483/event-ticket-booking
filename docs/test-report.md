@@ -6,9 +6,9 @@ Verified on 12 December 2026 in the current Windows checkout. This report summar
 
 | Check | Result |
 | --- | --- |
-| Backend `npm test` | 10 suites, 148 tests passed |
+| Backend `npm test` | 11 suites, 154 tests passed |
 | Frontend `npm test` | 10 files, 34 tests passed |
-| Backend `npm run test:coverage` | 148 tests passed |
+| Backend `npm run test:coverage` | 154 tests passed |
 | Frontend `npm run test:coverage` | 34 tests passed |
 | Backend `npm run build` | Passed |
 | Frontend `npm run build` | Passed |
@@ -19,10 +19,10 @@ Verified on 12 December 2026 in the current Windows checkout. This report summar
 
 | Suite | Statements | Branches | Functions | Lines |
 | --- | --- | --- | --- | --- |
-| Backend | 97.97% | 90.67% | 100% | 98.25% |
+| Backend | 98.17% | 92.03% | 100% | 98.48% |
 | Frontend | 85.95% | 83.12% | 80.74% | 88.01% |
 
-Backend integration tests use a real, separate SQLite test database. Frontend tests use React Testing Library with mocked network responses. Coverage includes all configured source files.
+Backend integration tests use a real, separate PostgreSQL 15 test database. Frontend tests use React Testing Library with mocked network responses. Coverage includes all configured source files.
 
 ## Regression verification
 
@@ -34,4 +34,8 @@ Deletion now rejects any event with booking history. The admin form sends only c
 
 From each application directory, run `npm test`, `npm run test:coverage`, `npm run build`, and `npm run lint`.
 
-The initial backend migration setup failed here with an unspecified Prisma schema-engine error. In PowerShell, setting `$env:RUST_LOG='info'` before running the backend commands allowed migration setup and all tests to complete. The underlying environmental failure has not been established; no production workaround was added. The test setup currently suppresses the migration command's output.
+The backend was verified using local PostgreSQL 15 on port 55432 with `TEST_DATABASE_URL` pointing to the dedicated `ticketly_test` database. All 154 tests passed, including booking/cancellation concurrency and the new test-database safety checks. The initial PostgreSQL run exposed three case-insensitive search regressions; adding explicit PostgreSQL insensitive search mode fixed them.
+
+Running both apps' suites concurrently on this Windows machine caused frontend user-event timeouts under CPU load. The frontend was rerun with `npm test -- --maxWorkers=2`: all 34 tests passed, followed by a successful build and lint. Existing React lint warnings remain.
+
+The fresh PostgreSQL development database also accepted the migration and seed successfully. The Neon schema migration and demo seed completed successfully. A local Express runtime connected to Neon passed health, admin login, seven-upcoming-event listing, and case-insensitive search smoke checks. This verifies the database connection, not a public Vercel deployment. No integration tests were run against Neon.
